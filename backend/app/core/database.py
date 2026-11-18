@@ -5,9 +5,30 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy import event, inspect, text
+from sqlalchemy.exc import DBAPIError
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+# Neon suspends free databases after inactivity; the first connection might
+# arrive while Postgres is still starting ("the database system is starting
+# up").  Those errors are transient, unlike bad credentials or a wrong host.
+_RETRYABLE_DB_MARKERS = (
+    "starting up",
+    "connection refused",
+    "could not connect",
+    "connection timeout",
+    "timeout expired",
+    "server closed the connection",
+    "terminating connection",
+    "connection reset",
+)
+
+
+def _is_retryable_db_error(exc: Exception) -> bool:
+    message = str(getattr(exc, "orig", exc)).lower()
+    return any(marker in message for marker in _RETRYABLE_DB_MARKERS)
+
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 APP_TABLES = {
@@ -131,8 +152,28 @@ async def init_db():
     def _tables(sync_conn) -> set[str]:
         return set(inspect(sync_conn).get_table_names())
 
-    async with engine.connect() as conn:
-        tables = await conn.run_sync(_tables)
+    async def _read_tables(attempts: int = 15, delay: float = 2.0) -> set[str]:
+        """Wait for a cold/suspended database instead of crash-looping.
+
+        Neon wakes up on the first connection; Render restarts the container if
+        startup raises, so retrying for ~30 seconds turns a cold start into a
+        slightly slower boot rather than a failed deploy.
+        """
+        for attempt in range(1, attempts + 1):
+            try:
+                async with engine.connect() as conn:
+                    return await conn.run_sync(_tables)
+            except DBAPIError as exc:
+                if attempt == attempts or not _is_retryable_db_error(exc):
+                    raise
+                logger.warning(
+                    "Baza hali tayyor emas (%s). %.0f soniyadan keyin qayta urinish (%s/%s).",
+                    getattr(exc, "orig", exc), delay, attempt, attempts,
+                )
+                await asyncio.sleep(delay)
+        raise RuntimeError("Bazaga ulanib bo'lmadi")
+
+    tables = await _read_tables()
 
     if tables & APP_TABLES and "alembic_version" not in tables:
         missing = APP_TABLES - tables
