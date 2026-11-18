@@ -14,15 +14,7 @@ Cloudinary, Netlify va alohida frontend server **kerak emas**: Next.js sayti sta
 
 ## 1. Kodni GitHub'ga yuklash
 
-Loyiha papkasida (`gym-antigravity`) PowerShell oching:
-
-```powershell
-git init
-git add .
-git commit -m "Gym management app"
-```
-
-GitHub'da **yangi bo'sh repository** yarating (Private bo'lsa ham bo'ladi), README qo'shmang. Keyin:
+Birinchi commit allaqachon tayyorlangan, shuning uchun faqat GitHub'da **yangi bo'sh repository** yarating (Private bo'lsa ham bo'ladi), README qo'shmang. Keyin loyiha papkasida (`gym-antigravity`) PowerShell ochib, quyidagini bajaring:
 
 ```powershell
 git remote add origin https://github.com/FOYDALANUVCHI/gym.git
