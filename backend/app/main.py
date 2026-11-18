@@ -123,15 +123,20 @@ app.add_middleware(
 
 @app.middleware("http")
 async def strip_api_trailing_slash(request, call_next):
-    """Keep FastAPI's trailing-slash redirects working with the SPA mount.
+    """Normalise ``/api/...`` paths against the canonical route list.
 
     The static frontend is mounted at ``/`` and therefore matches every path,
-    including ``/api/v1/tariffs/``.  Without this the router's automatic
-    307 redirect never runs and such requests become a static-file 404.
+    including ``/api/v1/tariffs/``.  Starlette's automatic trailing-slash
+    redirect never runs, so such requests would become static-file 404s.
+    Conversely, some routers legitimately end with a slash (``/api/v1/profit/``)
+    and must not be stripped.  Both directions are resolved by looking the
+    path up in the OpenAPI route table.
     """
     path = request.scope.get("path", "")
-    if path.startswith("/api/") and path.endswith("/") and path != "/":
-        request.scope["path"] = path.rstrip("/")
+    if path.startswith("/api/") and path not in _API_ROUTE_PATHS:
+        alternative = path.rstrip("/") if path.endswith("/") else path + "/"
+        if alternative in _API_ROUTE_PATHS:
+            request.scope["path"] = alternative
     return await call_next(request)
 
 # Static files
@@ -182,7 +187,6 @@ app.include_router(websocket.router,     prefix="/api/v1")
 app.include_router(profit.router,        prefix="/api/v1")
 app.include_router(dashboard.router,     prefix="/api/v1")
 
-
 @app.get("/health")
 async def health():
     return {
@@ -190,6 +194,12 @@ async def health():
         "environment": settings.ENVIRONMENT,
         "mock_mode": settings.HIKVISION_MOCK_MODE,
     }
+
+
+# Canonical API paths, used by the trailing-slash middleware above.  Every
+# router is registered by now, so building the schema here also warms the
+# cache used by /docs (it is not regenerated per request).
+_API_ROUTE_PATHS = set(app.openapi().get("paths", {}))
 
 
 # The static Next.js export is served by the same process on free hosting, so

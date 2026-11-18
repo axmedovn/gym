@@ -71,6 +71,8 @@ Skript:
 - `static/photos` dagi rasmlarni bazaga joylaydi,
 - buzilgan bog'lanishli eski qatorlarni (masalan, `mem1` orphan obuna) o'tkazib yuboradi va nomini chiqaradi.
 
+Agar sayt allaqachon bir marta ochilgan bo'lsa, bazada standart `admin` va PIN yozuvi bo'ladi — skript ularni o'zi almashtiradi. Agar siz saytda yangi mijoz qo'shib ulgurgan bo'lsangiz, skript xavfsizlik uchun to'xtaydi. O'sha holatda `FORCE=1` faqat manzil bazasini **butunlay tozalab**, SQLite nusxasini yozishini unutmang.
+
 Ma'lumot ko'chirilgach saytni yangilang — mijozlar va rasmlar joyida bo'lishi kerak.
 
 ---
