@@ -1,0 +1,79 @@
+name: gym
+
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: sqlite+aiosqlite:////data/gym.db
+      STATIC_DIR: /data/static
+      SNAPSHOT_DIR: /data/static/snapshots
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+      CORS_ORIGINS: https://${DOMAIN:?DOMAIN is required}
+      ACCESS_TOKEN_EXPIRE_MINUTES: "480"
+      HIKVISION_MOCK_MODE: "true"
+      HIKVISION_WEBHOOK_SECRET: ${HIKVISION_WEBHOOK_SECRET:-}
+      GYM_CAPACITY: "100"
+    volumes:
+      - ./data:/data
+      - ./backups:/backups
+    networks:
+      - gymnet
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - gymnet
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN is required}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_started
+    networks:
+      - gymnet
+
+  # Ixtiyoriy himoya: Oracle A1 instansiyalarini "idle" deb reclaim qilmasligi
+  # uchun 512 MB xotirani ushlab turadi. Faqat kerak bo'lganda yoqiladi:
+  #   docker compose --env-file deploy/.env.production --profile keepalive up -d
+  keepalive:
+    image: python:3.12-alpine
+    profiles: ["keepalive"]
+    restart: unless-stopped
+    command:
+      - python
+      - -c
+      - |
+        import mmap, time
+        ballast = mmap.mmap(-1, 512 * 1024 * 1024)
+        for offset in range(0, len(ballast), 4096):
+            ballast[offset] = 1
+        print("keepalive ballast: 512 MB", flush=True)
+        time.sleep(10 ** 9)
+    networks:
+      - gymnet
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  gymnet:

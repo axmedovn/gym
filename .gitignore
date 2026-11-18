@@ -1,0 +1,65 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+backend/.venv/
+backend/venv/
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+!deploy/.env.production.example
+
+# Deployment data / backups
+data/
+backups/
+deploy/.env.production
+
+# Databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Uploaded / generated media
+backend/static/photos/*
+backend/static/snapshots/*
+!backend/static/photos/.gitkeep
+!backend/static/snapshots/.gitkeep
+
+# Alembic temporary databases
+backend/test_*.db
+backend/alembic_tmp.db
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/.next-test/
+frontend/out/
+frontend/.env.local
+frontend/.env.production.local
+frontend/tsconfig.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# SQLite backup snapshots (contain real data)
+*.db.backup-*
+*.db.bak

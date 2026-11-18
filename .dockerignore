@@ -1,0 +1,20 @@
+# Build artefacts and local secrets must never enter the image.
+**/node_modules
+**/.next
+**/.next-test
+**/__pycache__
+**/*.pyc
+.git
+.gitignore
+
+backend/.venv
+backend/.env
+backend/gym.db
+backend/gym.db-shm
+backend/gym.db-wal
+backend/static
+backend/.pytest_cache
+
+frontend/out
+deploy
+*.md

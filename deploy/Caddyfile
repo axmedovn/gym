@@ -1,0 +1,33 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	# API va WebSocket (wss://<domen>/api/v1/ws/...) backendga ketadi.
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# Mijoz rasmlari va snapshotlar.
+	handle /static/* {
+		reverse_proxy backend:8000
+	}
+
+	handle /health {
+		reverse_proxy backend:8000
+	}
+
+	# Qolgan hamma narsa Next.js frontend.
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

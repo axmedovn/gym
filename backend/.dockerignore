@@ -1,0 +1,22 @@
+# Python
+.venv
+venv
+__pycache__
+**/__pycache__
+*.py[cod]
+
+# Secrets / local state
+.env
+.env.*
+gym.db
+gym.db-*
+*.sqlite
+*.sqlite3
+test_*.db
+alembic_tmp.db
+
+# Yuklangan rasm va snapshotlar volume orqali beriladi
+static
+
+# Test / loglar
+*.log

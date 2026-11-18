@@ -1,0 +1,33 @@
+# Render Blueprint — free plan, no credit card.
+#
+# 1. Push this repository to GitHub.
+# 2. Render Dashboard -> New -> Blueprint -> select the repository.
+# 3. When asked, paste the Neon connection string into DATABASE_URL.
+#
+# The whole app (Next.js export + FastAPI + WebSocket) runs in one Docker
+# service, so 750 free instance hours cover a single always-on service.
+
+services:
+  - type: web
+    name: gym
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      # Render generates a strong random value.
+      - key: SECRET_KEY
+        generateValue: true
+      # Neon: copy "Connection string" from the dashboard.  The app accepts
+      # both postgresql://...?sslmode=require and postgresql+asyncpg://...
+      - key: DATABASE_URL
+        sync: false
+      - key: HIKVISION_MOCK_MODE
+        value: "true"
+      # Same-origin deployment: no cross-origin requests, so CORS stays empty.
+      - key: CORS_ORIGINS
+        value: ""
