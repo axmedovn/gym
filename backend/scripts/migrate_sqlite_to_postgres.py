@@ -2,8 +2,14 @@
 
 Run from the ``backend`` directory:
 
-    set DATABASE_URL=postgresql://user:pass@host/db?sslmode=require
     python -m scripts.migrate_sqlite_to_postgres
+
+The destination URL is read from ``DATABASE_URL`` or, when that variable is
+not set, from ``backend/.env.neon`` (one ``DATABASE_URL=...`` line).  Keeping
+it in a git-ignored file avoids pasting the Neon password into a terminal or
+chat.  You can also set it explicitly:
+
+    set DATABASE_URL=postgresql://user:pass@host/db?sslmode=require
 
 Optional environment variables:
     SQLITE_PATH   path to the source database   (default: ./gym.db)
@@ -159,7 +165,33 @@ async def _copy_photos(src, dst, dst_tables, photos_dir: Path) -> int:
     return copied
 
 
+def _load_neon_env() -> None:
+    """Read ``backend/.env.neon`` when DATABASE_URL is not exported.
+
+    The Neon password is a secret: keeping it in a git-ignored file means it
+    never ends up in shell history, a screenshot or a chat message.
+    """
+    if os.environ.get("DATABASE_URL"):
+        return
+    env_file = Path(__file__).resolve().parents[1] / ".env.neon"
+    if not env_file.is_file():
+        return
+    for raw in env_file.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        if key.strip() != "DATABASE_URL":
+            continue
+        value = value.strip().strip('"').strip("'")
+        if value:
+            os.environ["DATABASE_URL"] = value
+        return
+
+
 async def main() -> int:
+    _load_neon_env()
+
     from app.core.config import settings
     from app.core.database import _alembic_config, engine
 

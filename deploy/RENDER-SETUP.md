@@ -58,12 +58,19 @@ Bu qatorni vaqtincha saqlab turing — 3 va 4-qadamda kerak.
 
 ## 4. Mavjud ma'lumotlarni ko'chirish
 
-Bu kompyuterda, `backend` papkasida:
+Neon connection string'ini `backend\.env.neon` fayliga yozing (bu fayl `.gitignore` ichida, GitHub'ga tushmaydi):
+
+```
+DATABASE_URL=postgresql://neondb_owner:PAROL@ep-...neon.tech/neondb?sslmode=require
+```
+
+Keyin bu kompyuterda, `backend` papkasida:
 
 ```powershell
-$env:DATABASE_URL="postgresql://neondb_owner:PAROL@ep-...neon.tech/neondb?sslmode=require"
 .venv\Scripts\python.exe -m scripts.migrate_sqlite_to_postgres
 ```
+
+Skript avval `DATABASE_URL` muhit o'zgaruvchisini, u bo'lmasa `backend\.env.neon` faylini o'qiydi. Parolni chatga yoki terminal tarixiga yozish shart emas.
 
 Skript:
 - bazani Alembic bilan yaratadi,
