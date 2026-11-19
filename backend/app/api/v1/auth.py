@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from datetime import timedelta
 from app.core.database import get_db
+from app.core.config import settings
 from app.core.security import (
     verify_password,
     create_access_token,
@@ -36,7 +38,12 @@ async def login(data: LoginRequest, request: Request, db: AsyncSession = Depends
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
     login_throttle.reset(throttle_key)
-    token = create_access_token({"sub": admin.id, "role": admin.role.value})
+    expires = (
+        timedelta(minutes=settings.REMEMBER_ME_EXPIRE_MINUTES)
+        if data.remember_me
+        else None
+    )
+    token = create_access_token({"sub": admin.id, "role": admin.role.value}, expires_delta=expires)
     return TokenResponse(access_token=token, admin=AdminResponse.model_validate(admin))
 
 

@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "dev-secret-key-change-in-production-min-32-chars"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
+    # "Remember me" on a personal phone.  365 days: one login per device per
+    # year.  Emergency revoke: change SECRET_KEY in Render, which invalidates
+    # every existing token at once.
+    REMEMBER_ME_EXPIRE_MINUTES: int = 60 * 24 * 365
     # Comma separated list. Use "*" only if you really know what you are doing.
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:3001"
 

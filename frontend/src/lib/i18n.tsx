@@ -12,6 +12,7 @@ export const dictionary = {
     'auth.password': 'Password',
     'auth.loading': 'Signing in...',
     'auth.loginBtn': 'Sign In',
+    'auth.remember': 'Keep me signed in on this device (1 year)',
 
     // Audit
     'audit.title': 'Manual Opening Audit',
@@ -222,6 +223,7 @@ export const dictionary = {
     'auth.password': 'Parol',
     'auth.loading': 'Kirilmoqda...',
     'auth.loginBtn': 'Kirish',
+    'auth.remember': 'Bu qurilmada eslab qol (1 yil)',
 
     // Audit
     'audit.title': "Qo'lda ochishlar tarixi",
