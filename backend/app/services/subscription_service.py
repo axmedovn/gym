@@ -6,7 +6,11 @@ from app.models.member import Member, MemberStatus
 from app.models.tariff import Tariff, TariffType
 from app.schemas.subscription import SubscriptionCreate, FreezeCreate
 from app.services.hardware_sync_service import hardware_sync_service
-from app.core.time import inclusive_days, today_local
+from app.core.time import (
+    inclusive_days,
+    local_day_timestamp_utc,
+    today_local,
+)
 import uuid
 
 
@@ -132,8 +136,55 @@ async def create_subscription(
     paid_amount = round(p_full * (1 - discount / 100), 2)
     payment_method = getattr(data, "payment_method", "CASH") or "CASH"
 
-    # Subscription queuing — don't destroy remaining days on an existing sub.
     today = today_local()
+    payment_day = data.payment_date
+    if payment_day is None:
+        # Recording an old subscription should land in the month it was used,
+        # not in today's revenue.  Normal/current purchases stay today.
+        payment_day = data.start_date if data.start_date < today else today
+    if payment_day > today:
+        raise ValueError("To'lov sanasi kelajakda bo'lishi mumkin emas")
+    # For a past day keep the current clock time (receipts show a time of day);
+    # for today leave the model's default (exact now) untouched.
+    created_at = (
+        local_day_timestamp_utc(payment_day) if payment_day != today else None
+    )
+
+    requested_end = data.start_date + timedelta(days=max(1, tariff.duration_days) - 1)
+
+    # Backfilling an already-finished period must not queue behind a current
+    # subscription or reactivate an expired member.  Store it as history.
+    if requested_end < today:
+        overlap_res = await db.execute(
+            select(Subscription.id).where(
+                Subscription.member_id == data.member_id,
+                Subscription.is_deleted == False,
+                Subscription.start_date <= requested_end,
+                Subscription.end_date >= data.start_date,
+            ).limit(1)
+        )
+        if overlap_res.scalar_one_or_none():
+            raise ValueError("Bu davr boshqa obuna bilan ustma-ust tushadi")
+        historical = Subscription(
+            id=str(uuid.uuid4()),
+            member_id=data.member_id,
+            tariff_id=data.tariff_id,
+            start_date=data.start_date,
+            end_date=requested_end,
+            remaining_visits=tariff.visit_limit if tariff.type == TariffType.LIMITED_VISITS else None,
+            is_active=False,
+            discount_percent=discount,
+            paid_amount=paid_amount,
+            payment_method=payment_method,
+            created_by_admin_id=admin_id,
+        )
+        if created_at is not None:
+            historical.created_at = created_at
+        db.add(historical)
+        await db.commit()
+        return historical
+
+    # Subscription queuing — don't destroy remaining days on an existing sub.
     result = await db.execute(
         select(Subscription).where(
             and_(
@@ -181,6 +232,8 @@ async def create_subscription(
         payment_method=payment_method,
         created_by_admin_id=admin_id,
     )
+    if created_at is not None:
+        sub.created_at = created_at
     db.add(sub)
     await db.flush()
 

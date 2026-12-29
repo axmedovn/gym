@@ -15,7 +15,7 @@ from app.services.subscription_service import (
     refresh_member_access,
 )
 from app.api.v1.websocket import manager as ws_manager
-from app.core.time import today_local
+from app.core.time import local_date_of, local_day_timestamp_utc, today_local
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -270,6 +270,15 @@ async def update_subscription(subscription_id: str, data: SubscriptionCreate, db
             status_code=400,
             detail="Bu davr boshqa faol obuna bilan ustma-ust tushadi",
         )
+
+    today = today_local()
+    if data.payment_date is not None:
+        if data.payment_date > today:
+            raise HTTPException(status_code=400, detail="To'lov sanasi kelajakda bo'lishi mumkin emas")
+        # Only move the payment timestamp when the receipt date actually
+        # changes; otherwise keep the recorded time of day intact.
+        if local_date_of(sub.created_at) != data.payment_date:
+            sub.created_at = local_day_timestamp_utc(data.payment_date)
 
     old_tariff_id = sub.tariff_id
     sub.tariff_id = data.tariff_id

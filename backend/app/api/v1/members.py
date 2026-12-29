@@ -7,11 +7,11 @@ import re
 import uuid
 import random
 import os
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from app.core.database import get_db
 from app.core.security import get_current_user_id
-from app.core.time import today_local
+from app.core.time import local_day_timestamp_utc, today_local
 from app.core.validation import normalize_phone
 from app.models.member import Member, MemberStatus
 from app.models.member_photo import MemberPhoto
@@ -92,6 +92,7 @@ async def create_member(
     full_name: str = Form(...),
     phone: str = Form(...),
     device_user_id: Optional[str] = Form(None),
+    joined_date: Optional[date] = Form(None),
     photo: Optional[UploadFile] = File(None),
     db: AsyncSession = Depends(get_db),
     admin_id: str = Depends(get_current_user_id),
@@ -99,6 +100,9 @@ async def create_member(
     full_name = full_name.strip()
     if not full_name:
         raise HTTPException(status_code=400, detail="Mijoz ismi bo'sh bo'lishi mumkin emas")
+    today = today_local()
+    if joined_date is not None and joined_date > today:
+        raise HTTPException(status_code=400, detail="Qo'shilgan sana kelajakda bo'lishi mumkin emas")
     try:
         phone = normalize_phone(phone)
     except ValueError as exc:
@@ -135,6 +139,7 @@ async def create_member(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    created_at = local_day_timestamp_utc(joined_date) if joined_date else None
     member = Member(
         id=member_id,
         full_name=full_name,
@@ -146,12 +151,15 @@ async def create_member(
         status=MemberStatus.EXPIRED,
         sync_status="PENDING",
     )
+    if created_at is not None:
+        member.created_at = created_at
+        member.updated_at = created_at
     db.add(member)
 
     from app.models.log import AccessLog, Direction
     log = AccessLog(
         id=str(uuid.uuid4()),
-        timestamp=datetime.now(timezone.utc),
+        timestamp=created_at or datetime.now(timezone.utc),
         direction=Direction.UNKNOWN,
         event_type="MEMBER_CREATED",
         member_id=member_id,

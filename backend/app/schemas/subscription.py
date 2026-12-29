@@ -9,6 +9,10 @@ class SubscriptionCreate(BaseModel):
     member_id: str
     tariff_id: str
     start_date: date
+    # Optional payment date for retroactive entry (history/reports use it).
+    # When omitted, a past start_date is treated as the payment date so an old
+    # subscription lands in the right month; otherwise today is used.
+    payment_date: Optional[date] = None
     discount_percent: float = Field(default=0.0, ge=0, le=100)
     payment_method: str = "CASH"
 

@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from app.core.database import init_db, AsyncSessionLocal
 from app.core.config import settings
-from app.api.v1 import auth, members, tariffs, subscriptions, logs, hardware, websocket, profit, dashboard
+from app.api.v1 import auth, members, tariffs, subscriptions, logs, hardware, websocket, profit, dashboard, history
 from app.core.security import hash_password
 from app.models.member_photo import MemberPhoto
 import os
@@ -186,6 +186,7 @@ app.include_router(hardware.router,      prefix="/api/v1")
 app.include_router(websocket.router,     prefix="/api/v1")
 app.include_router(profit.router,        prefix="/api/v1")
 app.include_router(dashboard.router,     prefix="/api/v1")
+app.include_router(history.router,       prefix="/api/v1")
 
 @app.get("/health")
 async def health():

@@ -22,6 +22,24 @@ def today_local() -> date:
     return datetime.now(TASHKENT_TZ).date()
 
 
+def local_day_timestamp_utc(day: date) -> datetime:
+    """UTC timestamp for a past business day, keeping the current Tashkent
+    wall-clock time.  Used when a payment or member is entered retroactively
+    so it lands in the correct month in history and financial reports."""
+    now_local = datetime.now(TASHKENT_TZ)
+    local_dt = datetime(
+        day.year, day.month, day.day,
+        now_local.hour, now_local.minute, now_local.second, now_local.microsecond,
+        tzinfo=TASHKENT_TZ,
+    )
+    return local_dt.astimezone(UTC)
+
+
+def local_date_of(value: datetime) -> date:
+    """Calendar date in Tashkent for a stored UTC timestamp."""
+    return ensure_utc(value).astimezone(TASHKENT_TZ).date()
+
+
 def ensure_utc(value: datetime | None) -> datetime | None:
     """Attach UTC to naive datetimes (SQLite returns naive values)."""
     if value is None:
