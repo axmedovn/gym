@@ -68,7 +68,7 @@ interface HistoryResponse {
     total_payments: number;
   };
   months: HistoryMonth[];
-  selected: HistoryMonth & {
+  selected: Omit<HistoryMonth, 'new_members'> & {
     payments: HistoryPayment[];
     new_members: HistoryNewMember[];
     by_tariff: HistoryBreakdown[];
@@ -399,7 +399,7 @@ export default function HistoryPage() {
           </div>
           <div className="bg-card border border-border rounded-2xl p-4">
             <p className="text-xs text-muted-foreground">Yangi mijozlar</p>
-            <p className="text-lg sm:text-xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">+{selected.new_members}</p>
+            <p className="text-lg sm:text-xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">+{selected.new_members.length}</p>
           </div>
           <div className="bg-card border border-border rounded-2xl p-4">
             <p className="text-xs text-muted-foreground">O&apos;rtacha chek</p>
