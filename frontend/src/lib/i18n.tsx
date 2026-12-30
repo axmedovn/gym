@@ -26,27 +26,8 @@ const en = {
   'audit.clickAdd': 'Click to add reason...',
   'audit.empty': 'No manual openings recorded',
 
-  // Live
-  'live.title': 'Live Reception Monitor',
-  'live.connected': 'Connected',
-  'live.reconnecting': 'Reconnecting...',
-  'live.waiting': 'Waiting for access events...',
-  'live.subtext': 'Events will appear here in real time',
-
-  // LiveCard
-  'card.manual': '⚠️ MANUAL TURNSTILE TRIGGER',
-  'card.granted': '✅ ACCESS GRANTED',
-  'card.exit': '🚪 EXIT RECORDED',
-  'card.denied': '🚫 ACCESS DENIED',
-  'card.unknown': '❓ UNKNOWN EVENT',
-  'card.expires': 'Expires:',
-  'card.visitsLeft': 'Visits left:',
-  'card.logged': 'Snapshot logged. Telegram alert sent.',
-  'card.admin': 'Admin on duty:',
-
   // Nav
   'nav.dashboard': 'Dashboard',
-  'nav.live': 'Live Monitor',
   'nav.members': 'Members',
   'nav.audit': 'Audit Log',
   'nav.history': 'History',
@@ -201,18 +182,6 @@ const en = {
   'event.tariffDeleted': 'Tariff deleted',
   'event.autoCheckout': 'Automatically checked out',
   'event.manualCheckout': 'Manually checked out',
-
-  // Live occupancy
-  'occupancy.title': 'In the gym now',
-  'occupancy.subtitle': 'Active members who entered through the turnstile',
-  'occupancy.people': '{count} / {limit} people',
-  'occupancy.empty': 'No one is in the gym right now',
-  'occupancy.minutes': '{count} min',
-  'occupancy.enteredAt': 'Entered:',
-  'occupancy.checkout': 'Check out',
-  'occupancy.checkoutConfirm': 'Remove {name} from the gym?',
-  'occupancy.checkoutError': 'Failed to check out',
-  'occupancy.checkoutTitle': 'Check out manually',
 
   // Tariffs
   'tariff.title': 'Tariffs',
@@ -632,27 +601,8 @@ const uz: Record<keyof typeof en, string> = {
   'audit.clickAdd': 'Izoh qoldirish uchun bosing...',
   'audit.empty': "Qo'lda ochishlar tarixi bo'sh",
 
-  // Live
-  'live.title': 'Jonli qabulxona kuzatuvi',
-  'live.connected': 'Ulangan',
-  'live.reconnecting': 'Qayta ulanmoqda...',
-  'live.waiting': 'Kirish hodisalari kutilmoqda...',
-  'live.subtext': "Hodisalar bu yerda jonli tarzda paydo bo'ladi",
-
-  // LiveCard
-  'card.manual': "⚠️ QO'LDA OCHILDI",
-  'card.granted': '✅ KIRISHGA RUXSAT',
-  'card.exit': '🚪 CHIQISH QAYD ETILDI',
-  'card.denied': '🚫 KIRISH RAD ETILDI',
-  'card.unknown': "❓ NOMA'LUM HODISA",
-  'card.expires': 'Tugash sanasi:',
-  'card.visitsLeft': 'Qolgan tashrif:',
-  'card.logged': 'Rasm saqlandi. Telegram xabar yuborildi.',
-  'card.admin': 'Navbatchi admin:',
-
   // Nav
   'nav.dashboard': 'Bosh sahifa',
-  'nav.live': 'Jonli kuzatuv',
   'nav.members': 'Mijozlar',
   'nav.audit': 'Kirish tarixi',
   'nav.history': 'Tarix',
@@ -807,18 +757,6 @@ const uz: Record<keyof typeof en, string> = {
   'event.tariffDeleted': "Tarif o'chirildi",
   'event.autoCheckout': 'Avtomatik chiqarildi',
   'event.manualCheckout': "Qo'lda chiqarildi",
-
-  // Live occupancy
-  'occupancy.title': 'Hozir zalda',
-  'occupancy.subtitle': "Turniket orqali kirgan faol mijozlar",
-  'occupancy.people': '{count} / {limit} kishi',
-  'occupancy.empty': "Hozirda zalda hech kim yo'q",
-  'occupancy.minutes': '{count} daqiqa',
-  'occupancy.enteredAt': 'Kirgan:',
-  'occupancy.checkout': 'Chiqarish',
-  'occupancy.checkoutConfirm': '{name} ni zaldan chiqarishni tasdiqlaysizmi?',
-  'occupancy.checkoutError': 'Chiqarishda xatolik yuz berdi',
-  'occupancy.checkoutTitle': "Qo'lda zaldan chiqarish",
 
   // Tariffs
   'tariff.title': "Ta'riflar",

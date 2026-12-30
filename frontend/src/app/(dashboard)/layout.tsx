@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  Dumbbell, LayoutDashboard, Users, Tv2,
+  Dumbbell, LayoutDashboard, Users,
   Tag, LogOut, Menu, X, Sun, Moon, Globe, Wallet, BookOpen,
   KeyRound, Loader2,
 } from 'lucide-react';
@@ -26,7 +26,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const NAV = [
     { href: '/',            label: t('nav.dashboard'),   icon: LayoutDashboard },
-    { href: '/live',        label: t('nav.live'),        icon: Tv2 },
     { href: '/members',     label: t('nav.members'),     icon: Users },
     { href: '/history',     label: t('nav.history'),     icon: BookOpen },
     { href: '/tariffs',     label: t('nav.tariffs'),     icon: Tag },

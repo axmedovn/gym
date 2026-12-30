@@ -59,6 +59,7 @@ export default function GlobalHistoryPage() {
     setLoading(true);
     try {
       let url = '/logs?limit=2000';
+      if (cat !== 'all') url += `&category=${cat}`;
       if (dateFrom) url += `&date_from=${dateFrom}T00:00:00`;
       if (dateTo) url += `&date_to=${dateTo}T23:59:59.999999`;
       
@@ -69,7 +70,7 @@ export default function GlobalHistoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [dateFrom, dateTo]);
+  }, [cat, dateFrom, dateTo]);
 
   useEffect(() => { fetchLogs(); }, [fetchLogs]);
 

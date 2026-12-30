@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_
@@ -36,9 +36,27 @@ def _filter_datetime(value: datetime | None) -> datetime | None:
     return value.astimezone(UTC)
 
 
+_LOG_CATEGORY_EVENT_TYPES = {
+    "kirish": (
+        "FACE_VERIFIED", "MANUAL_BUTTON", "DENIED_EXPIRED", "DENIED_UNKNOWN",
+        "AUTO_CHECKOUT", "MANUAL_CHECKOUT",
+    ),
+    "obuna": (
+        "SUBSCRIPTION_CREATED", "SUBSCRIPTION_DELETED", "SUBSCRIPTION_UPDATED",
+        "SUBSCRIPTION_FROZEN", "SUBSCRIPTION_UNFROZEN",
+    ),
+    "admin": (
+        "MANUAL_VISIT_ADD", "MEMBER_CREATED", "MEMBER_UPDATED", "MEMBER_DELETED",
+        "TARIFF_CREATED", "TARIFF_UPDATED", "MEMBER_BLOCKED",
+        "MEMBER_UNBLOCKED", "TARIFF_DELETED",
+    ),
+}
+
+
 @router.get("", response_model=list[AccessLogResponse])
 async def list_logs(
     event_type: Optional[EventType] = None,
+    category: Optional[str] = None,
     member_id: Optional[str] = None,
     date_from: Optional[datetime] = None,
     date_to: Optional[datetime] = None,
@@ -51,6 +69,11 @@ async def list_logs(
     filters = []
     if event_type:
         filters.append(AccessLog.event_type == event_type.value)
+    if category:
+        allowed = _LOG_CATEGORY_EVENT_TYPES.get(category)
+        if allowed is None:
+            raise HTTPException(status_code=400, detail="Noto'g'ri jurnal kategoriyasi")
+        filters.append(AccessLog.event_type.in_(allowed))
     if member_id:
         filters.append(AccessLog.member_id == member_id)
     if date_from:

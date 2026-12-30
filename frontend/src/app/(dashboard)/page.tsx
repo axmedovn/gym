@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useWebSocket } from '@/hooks/use-websocket';
 import { Member, AccessLog, LiveEvent } from '@/lib/types';
-import { LiveOccupancy } from '@/components/live-occupancy';
 import { useLanguage, type DictionaryKey } from '@/lib/i18n';
 import {
   toTashkentDate, tashkentDayKey, todayTashkent,
@@ -360,9 +359,6 @@ export default function DashboardPage() {
           </div>
         ))}
       </div>
-
-      {/* ── Live Gym Occupancy (Zaldagi Faol Odamlar) ───────────── */}
-      <LiveOccupancy />
 
       {/* ── Monthly Overview ─────────────────────────────────── */}
       <div className="rounded-xl border border-border bg-card p-5">

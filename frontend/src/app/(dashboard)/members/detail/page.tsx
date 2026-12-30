@@ -255,7 +255,7 @@ function MemberDetailContent() {
         api.get(`/members/${id}`),
         api.get(`/subscriptions/member/${id}`),
         api.get('/tariffs/'),
-        api.get(`/logs/?member_id=${id}&limit=50`),
+        api.get(`/logs/?member_id=${id}&limit=500`),
       ]);
       setMember(mRes.data);
       setSubs(Array.isArray(sRes.data) ? sRes.data : []);
