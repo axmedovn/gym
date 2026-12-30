@@ -7,12 +7,12 @@ import {
   Phone, CreditCard, CheckCircle2, Loader2, Users,
   Percent, ChevronRight, AlertTriangle,
 } from 'lucide-react';
-import { getStatusColor, formatDate, todayTashkent } from '@/lib/utils';
+import { getStatusColor, formatDate, formatMoney, todayTashkent } from '@/lib/utils';
 import Link from 'next/link';
 import { WebcamCapture } from '@/components/webcam-capture';
 import { Portal } from '@/components/portal';
 import { useRouter } from 'next/navigation';
-import { useLanguage } from '@/lib/i18n';
+import { useLanguage, localizeApiError } from '@/lib/i18n';
 
 /* ══════════════════════════════════════════════════════════
    REGISTRATION WIZARD
@@ -44,7 +44,7 @@ function StepDot({ n, active, done }: { n: number; active: boolean; done: boolea
 }
 
 function RegisterModal({ tariffs, onClose, onDone }: { tariffs: Tariff[]; onClose: () => void; onDone: () => void }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [step, setStep] = useState<Step>('info');
   const [form, setForm] = useState<RegForm>({
     full_name: '', phone: '',
@@ -96,7 +96,7 @@ function RegisterModal({ tariffs, onClose, onDone }: { tariffs: Tariff[]; onClos
       setStep('done'); onDone();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { detail?: string } } };
-      setError(e.response?.data?.detail || 'Registration failed');
+      setError(localizeApiError(e.response?.data?.detail, lang, t('reg.registerError')));
     } finally { setSubmitting(false); }
   };
 
@@ -148,7 +148,7 @@ function RegisterModal({ tariffs, onClose, onDone }: { tariffs: Tariff[]; onClos
                 <div className="relative">
                   <User size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <input required value={form.full_name} onChange={e => setForm(f => ({ ...f, full_name: e.target.value }))}
-                    placeholder="Masalan: Ahmad Karimov"
+                    placeholder={t('reg.namePlaceholder')}
                     className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-background border border-input text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
                 </div>
               </div>
@@ -157,7 +157,7 @@ function RegisterModal({ tariffs, onClose, onDone }: { tariffs: Tariff[]; onClos
                 <div className="relative">
                   <Phone size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <input required type="tel" inputMode="tel" autoComplete="tel"
-                    pattern="[+0-9\(\)\- ]{5,30}" title="Telefon raqami: +998 90 123 45 67"
+                    pattern="[+0-9\(\)\- ]{5,30}" title={t('reg.phoneTitle')}
                     value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
                     placeholder="+998 90 123 45 67"
                     className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-background border border-input text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
@@ -184,14 +184,14 @@ function RegisterModal({ tariffs, onClose, onDone }: { tariffs: Tariff[]; onClos
               </div>
               {!secureContext && (
                 <p className="text-[11px] text-amber-600 dark:text-amber-400">
-                  Telefonda kamera bilan rasm olish uchun HTTPS kerak. Hozir galereyadan rasm yuklang.
+                  {t('reg.httpsNote')}
                 </p>
               )}
 
               {/* Preview */}
               {preview && (
                 <div className="relative w-28 h-28 rounded-xl overflow-hidden border border-border mx-auto">
-                  <img src={preview} alt="Preview" className="w-full h-full object-cover" />
+                  <img src={preview} alt={t('reg.previewAlt')} className="w-full h-full object-cover" />
                   <button onClick={() => { setPreview(null); setForm(f => ({ ...f, photoFile: null })); }}
                     className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 flex items-center justify-center text-white">
                     <X size={11} />
@@ -203,7 +203,7 @@ function RegisterModal({ tariffs, onClose, onDone }: { tariffs: Tariff[]; onClos
                 <label className={`flex flex-col items-center gap-2 p-6 border-2 border-dashed rounded-xl cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors ${preview ? 'border-green-500/40' : 'border-border'}`}>
                   <Upload size={24} className="text-muted-foreground" />
                   <p className="text-sm font-medium text-center">{preview ? t('reg.changePhoto') : t('reg.clickUpload')}</p>
-                  <p className="text-xs text-muted-foreground">JPEG, PNG — max 5 MB</p>
+                  <p className="text-xs text-muted-foreground">{t('reg.fileHint')}</p>
                   <input type="file" accept="image/*" className="hidden" onChange={e => { if (e.target.files?.[0]) setFile(e.target.files[0]); }} />
                 </label>
               ) : (
@@ -248,11 +248,11 @@ function RegisterModal({ tariffs, onClose, onDone }: { tariffs: Tariff[]; onClos
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-sm font-semibold">{tariff.name}</p>
-                        <p className="text-sm font-bold text-primary shrink-0">{Number(tariff.price).toLocaleString()} UZS</p>
+                        <p className="text-sm font-bold text-primary shrink-0">{formatMoney(Number(tariff.price), lang)}</p>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {tariff.duration_days} {t('reg.daysShort')} · {tariff.visit_limit
-                          ? `${tariff.visit_limit} ${t('reg.visitsShort')}`
+                        {t('general.day', { count: tariff.duration_days })} · {tariff.visit_limit
+                          ? t('member.visitCount', { count: tariff.visit_limit })
                           : t('reg.unlimitedVisits')}
                       </p>
                     </div>
@@ -306,7 +306,7 @@ function RegisterModal({ tariffs, onClose, onDone }: { tariffs: Tariff[]; onClos
                               : 'border-border hover:bg-accent text-muted-foreground'
                           }`}
                         >
-                          {m === 'CASH' ? '💵 Naqd' : m === 'CARD' ? '💳 Karta' : m === 'CLICK' ? '📱 Click' : '📱 Payme'}
+                          {m === 'CASH' ? t('reg.paymentCash') : m === 'CARD' ? t('reg.paymentCard') : m === 'CLICK' ? t('reg.paymentClick') : t('reg.paymentPayme')}
                         </button>
                       ))}
                     </div>
@@ -316,26 +316,27 @@ function RegisterModal({ tariffs, onClose, onDone }: { tariffs: Tariff[]; onClos
                   <div className="p-3 rounded-xl bg-muted/50 border border-border text-sm">
                     <div className="flex justify-between mb-1">
                       <span className="text-muted-foreground">{t('reg.tPrice')}</span>
-                      <span>{rawPrice.toLocaleString()} UZS</span>
+                      <span>{formatMoney(rawPrice, lang)}</span>
                     </div>
                     {form.discount_percent > 0 && (
                       <div className="flex justify-between mb-1 text-green-600">
                         <span>{t('reg.discount')} ({form.discount_percent}%)</span>
-                        <span>-{(rawPrice * form.discount_percent / 100).toLocaleString()} UZS</span>
+                        <span>-{formatMoney(rawPrice * form.discount_percent / 100, lang)}</span>
                       </div>
                     )}
                     <div className="flex justify-between font-bold border-t border-border pt-1 mt-1">
                       <span>{t('reg.toPay')}</span>
-                      <span className="text-primary">{Math.round(discountedPrice).toLocaleString()} UZS</span>
+                      <span className="text-primary">{formatMoney(discountedPrice, lang)}</span>
                     </div>
                     {selectedTariff && form.start_date && (() => {
                       // Dates are inclusive: a 30-day plan starting today ends
                       // on day 30, not day 31.
                       const end = new Date(`${form.start_date}T00:00:00`);
                       end.setDate(end.getDate() + Math.max(1, selectedTariff.duration_days) - 1);
+                      const endKey = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
                       return (
                         <p className="text-xs text-muted-foreground mt-1">
-                          {t('reg.ends')} {end.toLocaleDateString()}
+                          {t('reg.ends')} {formatDate(endKey, lang)}
                         </p>
                       );
                     })()}
@@ -422,7 +423,7 @@ function RegisterModal({ tariffs, onClose, onDone }: { tariffs: Tariff[]; onClos
 ══════════════════════════════════════════════════════════ */
 export default function MembersPage() {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   // Unfiltered-by-status list so the quick-filter counters do not collapse to
   // zero when one status filter is active.
   const [allMembers,   setAllMembers]   = useState<Member[]>([]);
@@ -497,11 +498,12 @@ export default function MembersPage() {
     return !!trf && Number(trf.price) === 0;
   };
   const statusLabel = (m: Member, isVip: boolean) =>
-    isVip && m.status === 'ACTIVE' ? 'VIP'
+    isVip && m.status === 'ACTIVE' ? t('members.vip')
       : m.status === 'ACTIVE' ? t('general.active')
       : m.status === 'EXPIRED' ? t('general.expired')
       : m.status === 'FROZEN' ? t('general.frozen')
-      : m.status;
+      : m.status === 'BLOCKED' ? t('general.blocked')
+      : t('general.unknown');
   const statusClass = (m: Member, isVip: boolean) =>
     isVip && m.status === 'ACTIVE' ? 'bg-purple-500/10 text-purple-500' : getStatusColor(m.status);
 
@@ -541,8 +543,8 @@ export default function MembersPage() {
         <button onClick={() => setStatusFilter('EXPIRING')}
           className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-left text-amber-700 dark:text-amber-400">
           <AlertTriangle size={16} className="shrink-0" />
-          <span className="text-xs sm:text-sm flex-1">
-            <strong>{statusCounts.EXPIRING}</strong> {t('members.expiringBanner')}
+          <span className="text-xs sm:text-sm flex-1 font-medium">
+            {t('members.expiringBanner', { count: statusCounts.EXPIRING })}
           </span>
           <ChevronRight size={15} className="shrink-0" />
         </button>
@@ -612,14 +614,14 @@ export default function MembersPage() {
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
                             <span className="font-semibold text-foreground">{tariffName(sub)}</span>
                             <span className={daysLeft !== null && daysLeft <= 7 ? 'text-amber-500 font-semibold' : 'text-muted-foreground'}>
-                              {daysLeft === 0 ? t('members.expiresToday') : `${daysLeft} ${t('members.daysLeft')}`}
+                              {daysLeft === 0 ? t('members.expiresToday') : t('members.daysLeft', { count: daysLeft ?? 0 })}
                             </span>
                             {sub.remaining_visits !== null && (
-                              <span className="text-muted-foreground">• {sub.remaining_visits} {t('members.visitsLeft')}</span>
+                              <span className="text-muted-foreground">• {t('members.visitsLeft', { count: sub.remaining_visits })}</span>
                             )}
                           </div>
                           <p className="text-[10px] text-muted-foreground">
-                            {t('members.expiresOn')}: {formatDate(sub.end_date)}
+                            {t('members.expiresOn')}: {formatDate(sub.end_date, lang)}
                           </p>
                         </div>
                       ) : (
@@ -685,7 +687,7 @@ export default function MembersPage() {
                                 {m.is_inside && (
                                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-500 border border-emerald-500/30">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                    Zalda
+                                    {t('members.inGym')}
                                   </span>
                                 )}
                               </div>
@@ -697,10 +699,10 @@ export default function MembersPage() {
                               <div className="space-y-0.5">
                                 <p className="text-xs font-medium text-foreground">{tariffName(sub)}</p>
                                 <p className={`text-[11px] ${daysLeft !== null && daysLeft <= 7 ? 'text-amber-500 font-semibold' : 'text-muted-foreground'}`}>
-                                  {daysLeft === 0 ? t('members.expiresToday') : `${daysLeft} ${t('members.daysLeft')}`}
-                                  {sub.remaining_visits !== null ? ` · ${sub.remaining_visits} ${t('members.visitsLeft')}` : ''}
+                                  {daysLeft === 0 ? t('members.expiresToday') : t('members.daysLeft', { count: daysLeft ?? 0 })}
+                                  {sub.remaining_visits !== null ? ` · ${t('members.visitsLeft', { count: sub.remaining_visits })}` : ''}
                                 </p>
-                                <p className="text-[10px] text-muted-foreground">{formatDate(sub.end_date)}</p>
+                                <p className="text-[10px] text-muted-foreground">{formatDate(sub.end_date, lang)}</p>
                               </div>
                             ) : (
                               <span className="text-xs text-muted-foreground">{t('members.noSubscription')}</span>
@@ -709,7 +711,7 @@ export default function MembersPage() {
                           <td className="px-4 py-3">
                             <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusClass(m, vip)}`}>{statusLabel(m, vip)}</span>
                           </td>
-                          <td className="px-4 py-3 text-xs text-muted-foreground hidden lg:table-cell">{formatDate(m.created_at)}</td>
+                          <td className="px-4 py-3 text-xs text-muted-foreground hidden lg:table-cell">{formatDate(m.created_at, lang)}</td>
                         </tr>
                       );
                     })
@@ -725,7 +727,7 @@ export default function MembersPage() {
             onClick={() => setVisibleCount(p => p + 100)}
             className="px-6 py-2 bg-muted hover:bg-muted/80 text-sm font-medium rounded-xl transition-colors"
           >
-            Ko&apos;proq ko&apos;rsatish ({visibleMembers.length - visibleCount} ta qoldi)
+            {t('members.showMore', { count: visibleMembers.length - visibleCount })}
           </button>
         </div>
       )}

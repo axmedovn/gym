@@ -29,7 +29,12 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && typeof window !== 'undefined') {
       localStorage.removeItem('gym_token');
       localStorage.removeItem('gym_admin');
-      window.location.href = '/login';
+      const path = window.location.pathname;
+      // A failed sign-in on the login page must keep the page (and its error
+      // message) instead of reloading the same route.
+      if (path !== '/login' && path !== '/login/') {
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   }

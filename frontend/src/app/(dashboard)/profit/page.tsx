@@ -14,7 +14,10 @@ import {
 import { Portal } from '@/components/portal';
 import { useWebSocket } from '@/hooks/use-websocket';
 import { LiveEvent } from '@/lib/types';
-import { todayTashkent } from '@/lib/utils';
+import { useLanguage, paymentKey, localizeApiError, type DictionaryKey } from '@/lib/i18n';
+import {
+  formatDate, formatDateTime, formatMoney, formatNumber, formatMonthKey, todayTashkent,
+} from '@/lib/utils';
 
 /* ─── Interfaces ─────────────────────────────────────────── */
 interface Transaction {
@@ -86,46 +89,19 @@ interface ProfitStats {
 }
 
 /* ─── Helpers ────────────────────────────────────────────── */
-function formatPrice(n: number) {
-  return (n || 0).toLocaleString('uz-UZ') + " so'm";
-}
-
-function formatDate(d: string) {
-  if (!d) return '—';
-  try {
-    const dt = new Date(d);
-    return dt.toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short', year: 'numeric' });
-  } catch {
-    return d;
-  }
-}
-
-function formatDateTime(d: string) {
-  if (!d) return '—';
-  try {
-    const dt = new Date(d);
-    return (
-      dt.toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short', year: 'numeric' }) +
-      ' ' +
-      dt.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })
-    );
-  } catch {
-    return d;
-  }
-}
-
-const PM_CONFIG: Record<string, { label: string; icon: string; bg: string; text: string; border: string }> = {
-  CASH: { label: 'Naqd pul', icon: '💵', bg: 'bg-emerald-500/10', text: 'text-emerald-700 dark:text-emerald-400', border: 'border-emerald-500/20' },
-  CARD: { label: 'Karta', icon: '💳', bg: 'bg-blue-500/10', text: 'text-blue-700 dark:text-blue-400', border: 'border-blue-500/20' },
-  CLICK: { label: 'Click', icon: '📱', bg: 'bg-sky-500/10', text: 'text-sky-700 dark:text-sky-400', border: 'border-sky-500/20' },
-  PAYME: { label: 'Payme', icon: '📱', bg: 'bg-teal-500/10', text: 'text-teal-700 dark:text-teal-400', border: 'border-teal-500/20' },
-  OTHER: { label: 'Boshqa', icon: '📄', bg: 'bg-purple-500/10', text: 'text-purple-700 dark:text-purple-400', border: 'border-purple-500/20' },
+const PM_CONFIG: Record<string, { labelKey: DictionaryKey; icon: string; bg: string; text: string; border: string }> = {
+  CASH: { labelKey: 'payment.cash', icon: '💵', bg: 'bg-emerald-500/10', text: 'text-emerald-700 dark:text-emerald-400', border: 'border-emerald-500/20' },
+  CARD: { labelKey: 'payment.card', icon: '💳', bg: 'bg-blue-500/10', text: 'text-blue-700 dark:text-blue-400', border: 'border-blue-500/20' },
+  CLICK: { labelKey: 'payment.click', icon: '📱', bg: 'bg-sky-500/10', text: 'text-sky-700 dark:text-sky-400', border: 'border-sky-500/20' },
+  PAYME: { labelKey: 'payment.payme', icon: '📱', bg: 'bg-teal-500/10', text: 'text-teal-700 dark:text-teal-400', border: 'border-teal-500/20' },
+  OTHER: { labelKey: 'payment.other', icon: '📄', bg: 'bg-purple-500/10', text: 'text-purple-700 dark:text-purple-400', border: 'border-purple-500/20' },
 };
 
 /* ══════════════════════════════════════════════════════════
    PIN MODAL WITH TOUCH NUMPAD & KEYBOARD SUPPORT
 ══════════════════════════════════════════════════════════ */
 function PinModal({ onSuccess }: { onSuccess: () => void }) {
+  const { t } = useLanguage();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -158,14 +134,14 @@ function PinModal({ onSuccess }: { onSuccess: () => void }) {
       sessionStorage.setItem('gym_profit_unlocked', '1');
       onSuccess();
     } catch {
-      setError("Noto'g'ri PIN kod");
+      setError(t('profit.pinError'));
       setIsShaking(true);
       setTimeout(() => setIsShaking(false), 500);
       setPin('');
     } finally {
       setLoading(false);
     }
-  }, [onSuccess]);
+  }, [onSuccess, t]);
 
   // Handle physical keyboard
   useEffect(() => {
@@ -194,8 +170,8 @@ function PinModal({ onSuccess }: { onSuccess: () => void }) {
         </div>
 
         <div>
-          <h2 className="text-xl font-bold tracking-tight">Moliyaviy hisobot</h2>
-          <p className="text-sm text-muted-foreground mt-1">Kirish uchun PIN kodni tering</p>
+          <h2 className="text-xl font-bold tracking-tight">{t('profit.pinTitle')}</h2>
+          <p className="text-sm text-muted-foreground mt-1">{t('profit.pinSubtitle')}</p>
         </div>
 
         {/* PIN Dots Indicator */}
@@ -241,7 +217,7 @@ function PinModal({ onSuccess }: { onSuccess: () => void }) {
             disabled={loading || pin.length === 0}
             className="h-12 rounded-2xl bg-muted/30 hover:bg-muted text-xs text-muted-foreground font-medium transition-all active:scale-95 disabled:opacity-30"
           >
-            Tozalash
+            {t('profit.pinClear')}
           </button>
           <button
             type="button"
@@ -269,11 +245,11 @@ function PinModal({ onSuccess }: { onSuccess: () => void }) {
         >
           {loading ? (
             <>
-              <Loader2 size={18} className="animate-spin" /> Tekshirilmoqda...
+              <Loader2 size={18} className="animate-spin" /> {t('profit.pinChecking')}
             </>
           ) : (
             <>
-              <Unlock size={18} /> Kirish
+              <Unlock size={18} /> {t('profit.pinUnlock')}
             </>
           )}
         </button>
@@ -286,6 +262,7 @@ function PinModal({ onSuccess }: { onSuccess: () => void }) {
    CHANGE PIN MODAL
 ══════════════════════════════════════════════════════════ */
 function ChangePinModal({ onClose }: { onClose: () => void }) {
+  const { t, lang } = useLanguage();
   const [newPin, setNewPin] = useState('');
   const [confirm, setConfirm] = useState('');
   const [loading, setLoading] = useState(false);
@@ -295,11 +272,11 @@ function ChangePinModal({ onClose }: { onClose: () => void }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPin !== confirm) {
-      setError('PIN kodlar mos kelmadi');
+      setError(t('profit.pinMismatch'));
       return;
     }
     if (newPin.length < 3) {
-      setError("PIN kamida 3 ta belgidan iborat bo'lishi kerak");
+      setError(t('profit.pinMin'));
       return;
     }
     setLoading(true);
@@ -309,7 +286,7 @@ function ChangePinModal({ onClose }: { onClose: () => void }) {
       setDone(true);
     } catch (err: unknown) {
       const e2 = err as { response?: { data?: { detail?: string } } };
-      setError(e2.response?.data?.detail || 'Xatolik yuz berdi');
+      setError(localizeApiError(e2.response?.data?.detail, lang, t('general.error')));
     } finally {
       setLoading(false);
     }
@@ -322,7 +299,7 @@ function ChangePinModal({ onClose }: { onClose: () => void }) {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <KeyRound size={20} className="text-primary" />
-              <h2 className="font-bold text-base">Moliya PIN kodini o&apos;zgartirish</h2>
+              <h2 className="font-bold text-base">{t('profit.changePinTitle')}</h2>
             </div>
             <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground">
               <X size={18} />
@@ -334,34 +311,34 @@ function ChangePinModal({ onClose }: { onClose: () => void }) {
               <div className="w-14 h-14 bg-emerald-500/10 rounded-full flex items-center justify-center mx-auto text-emerald-600">
                 <Check size={28} />
               </div>
-              <p className="font-semibold text-foreground">PIN muvaffaqiyatli o&apos;zgartirildi!</p>
+              <p className="font-semibold text-foreground">{t('profit.pinChanged')}</p>
               <button onClick={onClose} className="w-full py-2.5 bg-primary text-primary-foreground font-medium rounded-xl">
-                Yopish
+                {t('general.close')}
               </button>
             </div>
           ) : (
             <form onSubmit={submit} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-xs text-muted-foreground font-medium">Yangi PIN kod</label>
+                <label className="text-xs text-muted-foreground font-medium">{t('profit.newPin')}</label>
                 <input
                   type="password"
                   inputMode="numeric"
                   value={newPin}
                   onChange={(e) => setNewPin(e.target.value)}
-                  placeholder="Yangi PIN"
+                  placeholder={t('profit.newPinPlaceholder')}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-input text-sm outline-none focus:ring-2 focus:ring-primary/50"
                   required
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs text-muted-foreground font-medium">Yangi PIN kodni tasdiqlang</label>
+                <label className="text-xs text-muted-foreground font-medium">{t('profit.confirmPin')}</label>
                 <input
                   type="password"
                   inputMode="numeric"
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
-                  placeholder="Qaytadan tering"
+                  placeholder={t('profit.confirmPinPlaceholder')}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-input text-sm outline-none focus:ring-2 focus:ring-primary/50"
                   required
                 />
@@ -377,14 +354,14 @@ function ChangePinModal({ onClose }: { onClose: () => void }) {
                   onClick={onClose}
                   className="flex-1 py-2.5 rounded-xl border border-border text-sm font-medium hover:bg-accent"
                 >
-                  Bekor qilish
+                  {t('general.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
                   className="flex-1 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-60 flex items-center justify-center"
                 >
-                  {loading ? <Loader2 size={16} className="animate-spin" /> : 'Saqlash'}
+                  {loading ? <Loader2 size={16} className="animate-spin" /> : t('general.save')}
                 </button>
               </div>
             </form>
@@ -399,6 +376,7 @@ function ChangePinModal({ onClose }: { onClose: () => void }) {
    PRINTABLE RECEIPT MODAL (KVITANSIYA / CHEK)
 ══════════════════════════════════════════════════════════ */
 function ReceiptModal({ tx, onClose }: { tx: Transaction; onClose: () => void }) {
+  const { t, lang } = useLanguage();
   const pmInfo = PM_CONFIG[tx.payment_method] || PM_CONFIG.OTHER;
 
   const handlePrint = () => {
@@ -412,13 +390,13 @@ function ReceiptModal({ tx, onClose }: { tx: Transaction; onClose: () => void })
           {/* Top action header */}
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-border bg-muted/40">
             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Receipt size={14} className="text-primary" /> To&apos;lov Kvitansiyasi
+              <Receipt size={14} className="text-primary" /> {t('receipt.title')}
             </span>
             <div className="flex items-center gap-1">
               <button
                 onClick={handlePrint}
                 className="p-1.5 rounded-lg hover:bg-primary/10 text-primary transition-colors"
-                title="Chop etish"
+                title={t('receipt.print')}
               >
                 <Printer size={18} />
               </button>
@@ -436,52 +414,52 @@ function ReceiptModal({ tx, onClose }: { tx: Transaction; onClose: () => void })
             {/* Logo / Header */}
             <div className="text-center border-b border-dashed border-zinc-300 pb-4 space-y-1">
               <h1 className="text-base font-black tracking-widest uppercase">GYMSYSTEM FITNESS</h1>
-              <p className="text-[10px] text-zinc-500">Avtomatlashtirilgan To&apos;lov Kvitansiyasi</p>
+              <p className="text-[10px] text-zinc-500">{t('receipt.subtitle')}</p>
               <p className="text-[11px] font-bold text-zinc-700">{tx.receipt_no}</p>
             </div>
 
             {/* Info Grid */}
             <div className="space-y-1.5 py-1 border-b border-dashed border-zinc-300 pb-3 text-[11px]">
               <div className="flex justify-between">
-                <span className="text-zinc-500">Sana va vaqt:</span>
-                <span className="font-semibold">{formatDateTime(tx.date)}</span>
+                <span className="text-zinc-500">{t('receipt.datetime')}</span>
+                <span className="font-semibold">{formatDateTime(tx.date, lang)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-zinc-500">Mijoz:</span>
+                <span className="text-zinc-500">{t('receipt.member')}</span>
                 <span className="font-semibold text-right">{tx.member_name}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-zinc-500">Telefon:</span>
+                <span className="text-zinc-500">{t('receipt.phone')}</span>
                 <span>{tx.member_phone}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-zinc-500">Kassir / Admin:</span>
-                <span>{tx.created_by_admin_name || 'Tizim'}</span>
+                <span className="text-zinc-500">{t('receipt.cashier')}</span>
+                <span>{tx.created_by_admin_name || t('journal.system')}</span>
               </div>
             </div>
 
             {/* Tariff & Calculation */}
             <div className="space-y-2 py-1 border-b border-dashed border-zinc-300 pb-3">
               <div className="flex justify-between font-bold text-xs">
-                <span>Tarif: {tx.tariff_name}</span>
+                <span>{t('receipt.tariff')} {tx.tariff_name}</span>
               </div>
               <div className="flex justify-between text-[11px]">
-                <span className="text-zinc-500">Muddati:</span>
-                <span>{tx.start_date} — {tx.end_date}</span>
+                <span className="text-zinc-500">{t('receipt.period')}</span>
+                <span>{formatDate(tx.start_date, lang)} - {formatDate(tx.end_date, lang)}</span>
               </div>
               <div className="flex justify-between text-[11px]">
-                <span className="text-zinc-500">To&apos;lov usuli:</span>
-                <span className="font-semibold">{pmInfo.icon} {pmInfo.label}</span>
+                <span className="text-zinc-500">{t('receipt.method')}</span>
+                <span className="font-semibold">{pmInfo.icon} {t(pmInfo.labelKey)}</span>
               </div>
               {tx.discount_percent > 0 && (
                 <>
                   <div className="flex justify-between text-[11px] text-zinc-500">
-                    <span>Asl narxi:</span>
-                    <span className="line-through">{formatPrice(tx.price_full)}</span>
+                    <span>{t('receipt.originalPrice')}</span>
+                    <span className="line-through">{formatMoney(tx.price_full, lang)}</span>
                   </div>
                   <div className="flex justify-between text-[11px] text-emerald-600 font-semibold">
-                    <span>Chegirma ({tx.discount_percent}%):</span>
-                    <span>-{formatPrice(tx.discount_amount)}</span>
+                    <span>{t('receipt.discount', { percent: tx.discount_percent })}</span>
+                    <span>-{formatMoney(tx.discount_amount, lang)}</span>
                   </div>
                 </>
               )}
@@ -489,14 +467,14 @@ function ReceiptModal({ tx, onClose }: { tx: Transaction; onClose: () => void })
 
             {/* Total */}
             <div className="pt-1 flex justify-between items-center text-sm font-black border-b-2 border-zinc-900 pb-3">
-              <span>JAMI TO&apos;LANDI:</span>
-              <span className="text-base">{formatPrice(tx.price)}</span>
+              <span>{t('receipt.totalPaid')}</span>
+              <span className="text-base">{formatMoney(tx.price, lang)}</span>
             </div>
 
             {/* Footer */}
             <div className="text-center text-[10px] text-zinc-400 space-y-1 pt-2">
-              <p>Xaridingiz uchun rahmat!</p>
-              <p>Salomatlik va kuch-quvvat tilaymiz.</p>
+              <p>{t('receipt.thanks')}</p>
+              <p>{t('receipt.wish')}</p>
             </div>
           </div>
 
@@ -506,13 +484,13 @@ function ReceiptModal({ tx, onClose }: { tx: Transaction; onClose: () => void })
               onClick={handlePrint}
               className="flex-1 py-2.5 bg-primary text-primary-foreground font-semibold rounded-xl text-xs hover:bg-primary/90 flex items-center justify-center gap-2 shadow-sm"
             >
-              <Printer size={15} /> Chop etish
+              <Printer size={15} /> {t('receipt.print')}
             </button>
             <button
               onClick={onClose}
               className="px-4 py-2.5 border border-border text-foreground font-medium rounded-xl text-xs hover:bg-accent"
             >
-              Yopish
+              {t('general.close')}
             </button>
           </div>
         </div>
@@ -525,6 +503,7 @@ function ReceiptModal({ tx, onClose }: { tx: Transaction; onClose: () => void })
    MAIN PROFIT DASHBOARD
 ══════════════════════════════════════════════════════════ */
 export default function ProfitPage() {
+  const { t, lang } = useLanguage();
   const [unlocked, setUnlocked] = useState<boolean>(false);
   const [isOwner, setIsOwner] = useState(false);
   const [stats, setStats] = useState<ProfitStats | null>(null);
@@ -578,11 +557,11 @@ export default function ProfitPage() {
       const res = await api.get<ProfitStats>(`/profit/?${params.toString()}`);
       setStats(res.data);
     } catch {
-      setError("Ma'lumotlarni yuklashda xatolik yuz berdi");
+      setError(t('profit.loadError'));
     } finally {
       setLoading(false);
     }
-  }, [dateFrom, dateTo, filterTariff, filterAdmin, filterPaymentMethod]);
+  }, [dateFrom, dateTo, filterTariff, filterAdmin, filterPaymentMethod, t]);
 
   // Real-Time WebSocket Listener (auto-refresh on new sales/changes)
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
@@ -590,14 +569,17 @@ export default function ProfitPage() {
   const handleWs = useCallback((data: unknown) => {
     const ev = data as LiveEvent;
     if (ev.type === 'subscription_created') {
-      const amount = Number(ev.paid_amount || 0).toLocaleString();
-      setLiveNotice(`Yangi to'lov: ${amount} so'm (${ev.tariff_name || 'Obuna'})`);
+      const amount = formatMoney(Number(ev.paid_amount || 0), lang);
+      setLiveNotice(t('profit.newPaymentNotice', {
+        amount,
+        tariff: ev.tariff_name || t('members.col.subscription'),
+      }));
       setTimeout(() => setLiveNotice(null), 6000);
       fetchStats();
     } else if (ev.type === 'subscription_cancelled' || ev.type === 'visits_added') {
       fetchStats();
     }
-  }, [fetchStats]);
+  }, [fetchStats, lang, t]);
 
   const { connected } = useWebSocket(handleWs);
 
@@ -665,6 +647,7 @@ export default function ProfitPage() {
       if (filterAdmin) params.append('admin_id', filterAdmin);
       if (filterPaymentMethod) params.append('payment_method', filterPaymentMethod);
       params.append('include_deleted', 'true');
+      params.append('lang', lang);
 
       const res = await api.get(`/profit/export/excel?${params.toString()}`, {
         responseType: 'blob',
@@ -676,13 +659,13 @@ export default function ProfitPage() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Moliyaviy_Hisobot_${todayTashkent()}.xlsx`;
+      a.download = `${lang === 'en' ? 'Financial_Report' : 'Moliyaviy_Hisobot'}_${todayTashkent()}.xlsx`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch {
-      alert("Excel faylni yuklashda xatolik yuz berdi");
+      alert(t('profit.exportError'));
     } finally {
       setExporting(false);
     }
@@ -697,7 +680,7 @@ export default function ProfitPage() {
       setSubToDelete(null);
       await fetchStats();
     } catch {
-      alert("Obunani bekor qilishda xatolik");
+      alert(t('profit.cancelError'));
     } finally {
       setDeleting(false);
     }
@@ -778,8 +761,8 @@ export default function ProfitPage() {
               <Wallet size={22} />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight">Moliyaviy hisobot va Kassa</h1>
-              <p className="text-xs text-muted-foreground">Klub daromadlari, to&apos;lovlar jurnali va kassa taqsimoti</p>
+              <h1 className="text-xl font-bold tracking-tight">{t('profit.title')}</h1>
+              <p className="text-xs text-muted-foreground">{t('profit.subtitle')}</p>
             </div>
           </div>
         </div>
@@ -795,14 +778,14 @@ export default function ProfitPage() {
               <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${connected ? 'bg-emerald-400 opacity-75' : 'bg-muted-foreground opacity-30'}`}></span>
               <span className={`relative inline-flex rounded-full h-2 w-2 ${connected ? 'bg-emerald-500' : 'bg-muted-foreground'}`}></span>
             </span>
-            <span>{connected ? 'Jonli Kassa' : 'Oflayn'}</span>
+            <span>{connected ? t('profit.liveCash') : t('profit.offline')}</span>
           </div>
 
           <button
             onClick={fetchStats}
             disabled={loading}
             className="p-2.5 rounded-xl border border-border hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
-            title="Yangilash"
+            title={t('general.refresh')}
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -813,14 +796,14 @@ export default function ProfitPage() {
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-700 dark:text-emerald-400 font-medium text-xs border border-emerald-500/20 transition-all shadow-sm"
           >
             {exporting ? <Loader2 size={15} className="animate-spin" /> : <FileSpreadsheet size={15} />}
-            Excelga yuklash
+            {t('profit.exportExcel')}
           </button>
 
           {isOwner && (
             <button
               onClick={() => setShowChangePinModal(true)}
               className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border hover:bg-accent text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-              title="PIN kodni o'zgartirish"
+              title={t('profit.changePin')}
             >
               <KeyRound size={14} /> PIN
             </button>
@@ -829,9 +812,9 @@ export default function ProfitPage() {
           <button
             onClick={handleLock}
             className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-muted hover:bg-destructive/10 hover:text-destructive text-xs font-medium transition-colors"
-            title="Moliya bo'limini qulflash"
+            title={t('profit.lockTitle')}
           >
-            <Lock size={14} /> Qulflash
+            <Lock size={14} /> {t('profit.lock')}
           </button>
         </div>
       </div>
@@ -859,14 +842,14 @@ export default function ProfitPage() {
         {/* Card 1: Jami Sof Daromad */}
         <div className="bg-card border border-border rounded-2xl p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground font-medium">Jami daromad</span>
+            <span className="text-xs text-muted-foreground font-medium">{t('profit.totalRevenue')}</span>
             <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
               <Wallet size={16} />
             </div>
           </div>
           <div className="mt-2">
-            <p className="text-lg font-bold text-foreground truncate">{formatPrice(s.total)}</p>
-            <span className="text-[11px] text-muted-foreground">Barcha vaqtlar bo&apos;yicha</span>
+            <p className="text-lg font-bold text-foreground truncate">{formatMoney(s.total, lang)}</p>
+            <span className="text-[11px] text-muted-foreground">{t('profit.allTime')}</span>
           </div>
         </div>
 
@@ -874,7 +857,7 @@ export default function ProfitPage() {
         <div className="bg-card border border-border rounded-2xl p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs text-muted-foreground font-medium">
-              {s.has_filter ? 'Tanlangan davr' : 'Bu oylik tushum'}
+              {s.has_filter ? t('profit.selectedPeriod') : t('profit.monthRevenue')}
             </span>
             <div className="w-8 h-8 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-600">
               <Calendar size={16} />
@@ -882,10 +865,10 @@ export default function ProfitPage() {
           </div>
           <div className="mt-2">
             <p className="text-lg font-bold text-purple-600 truncate">
-              {formatPrice(s.has_filter ? s.period_revenue : s.month)}
+              {formatMoney(s.has_filter ? s.period_revenue : s.month, lang)}
             </p>
             <span className="text-[11px] text-muted-foreground">
-              {s.has_filter ? `${s.period_count} ta to'lov` : 'Joriy oy davomida'}
+              {s.has_filter ? t('history.paymentsCount', { count: s.period_count }) : t('profit.monthPeriod')}
             </span>
           </div>
         </div>
@@ -893,15 +876,15 @@ export default function ProfitPage() {
         {/* Card 3: Bugungi kassa */}
         <div className="bg-card border border-border rounded-2xl p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground font-medium">Bugungi kassa</span>
+            <span className="text-xs text-muted-foreground font-medium">{t('profit.todayCash')}</span>
             <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-600">
               <TrendingUp size={16} />
             </div>
           </div>
           <div className="mt-2">
-            <p className="text-lg font-bold text-emerald-600 truncate">{formatPrice(s.today)}</p>
+            <p className="text-lg font-bold text-emerald-600 truncate">{formatMoney(s.today, lang)}</p>
             <span className="text-[11px] text-muted-foreground">
-              Kecha: {formatPrice(s.yesterday)}
+              {t('profit.yesterday')} {formatMoney(s.yesterday, lang)}
             </span>
           </div>
         </div>
@@ -909,14 +892,14 @@ export default function ProfitPage() {
         {/* Card 4: Kassa taqsimoti mini pills */}
         <div className="bg-card border border-border rounded-2xl p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-xs text-muted-foreground font-medium">Kassa turlari</span>
+            <span className="text-xs text-muted-foreground font-medium">{t('profit.cashTypes')}</span>
             <Banknote size={16} className="text-muted-foreground" />
           </div>
           <div className="space-y-1 text-xs">
             {stats?.by_payment_method?.slice(0, 3).map((pm) => (
               <div key={pm.method} className="flex justify-between items-center">
-                <span className="text-muted-foreground text-[11px]">{pm.label}:</span>
-                <span className="font-semibold text-[11px]">{formatPrice(pm.revenue)}</span>
+                <span className="text-muted-foreground text-[11px]">{t(paymentKey(pm.method))}:</span>
+                <span className="font-semibold text-[11px]">{formatMoney(pm.revenue, lang)}</span>
               </div>
             ))}
           </div>
@@ -928,15 +911,15 @@ export default function ProfitPage() {
         {/* Row 1: Quick Presets */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           <span className="text-xs font-semibold text-muted-foreground shrink-0 mr-1 flex items-center gap-1">
-            <Clock size={13} /> Davr:
+            <Clock size={13} /> {t('profit.period')}
           </span>
           {[
-            { id: 'all', label: 'Barchasi' },
-            { id: 'today', label: 'Bugun' },
-            { id: 'yesterday', label: 'Kecha' },
-            { id: 'week', label: 'Bu hafta' },
-            { id: 'month', label: 'Bu oy' },
-            { id: 'last_month', label: "O'tgan oy" },
+            { id: 'all', label: t('profit.presetAll') },
+            { id: 'today', label: t('profit.presetToday') },
+            { id: 'yesterday', label: t('profit.presetYesterday') },
+            { id: 'week', label: t('profit.presetWeek') },
+            { id: 'month', label: t('profit.presetMonth') },
+            { id: 'last_month', label: t('profit.presetLastMonth') },
           ].map((preset) => (
             <button
               key={preset.id}
@@ -965,7 +948,7 @@ export default function ProfitPage() {
               }}
               className="ml-auto text-xs text-destructive hover:underline shrink-0 flex items-center gap-1"
             >
-              <X size={13} /> Filtrlarni tozalash
+              <X size={13} /> {t('profit.clearFilters')}
             </button>
           )}
         </div>
@@ -977,7 +960,7 @@ export default function ProfitPage() {
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Mijoz ismi, telefon, chek #..."
+              placeholder={t('profit.searchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-8 pr-3 py-2 text-xs bg-background border border-input rounded-xl outline-none focus:ring-2 focus:ring-primary/50"
@@ -993,12 +976,12 @@ export default function ProfitPage() {
             }}
             className="w-full px-3 py-2 text-xs bg-background border border-input rounded-xl outline-none focus:ring-2 focus:ring-primary/50"
           >
-            <option value="">Barcha to&apos;lov turlari</option>
-            <option value="CASH">💵 Naqd pul</option>
-            <option value="CARD">💳 Karta / Terminal</option>
-            <option value="CLICK">📱 Click</option>
-            <option value="PAYME">📱 Payme</option>
-            <option value="OTHER">📄 Boshqa</option>
+            <option value="">{t('profit.allPaymentMethods')}</option>
+            <option value="CASH">{t('profit.optionCash')}</option>
+            <option value="CARD">{t('profit.optionCardTerminal')}</option>
+            <option value="CLICK">{t('profit.optionClick')}</option>
+            <option value="PAYME">{t('profit.optionPayme')}</option>
+            <option value="OTHER">{t('profit.optionOther')}</option>
           </select>
 
           {/* Tariff filter */}
@@ -1010,7 +993,7 @@ export default function ProfitPage() {
             }}
             className="w-full px-3 py-2 text-xs bg-background border border-input rounded-xl outline-none focus:ring-2 focus:ring-primary/50"
           >
-            <option value="">Barcha tariflar</option>
+            <option value="">{t('profit.allTariffs')}</option>
             {tariffList.map(([tId, tName]) => (
               <option key={tId} value={tId}>
                 {tName}
@@ -1028,7 +1011,7 @@ export default function ProfitPage() {
                 setActivePreset('custom');
               }}
               className="w-full px-2.5 py-2 text-xs bg-background border border-input rounded-xl outline-none focus:ring-2 focus:ring-primary/50"
-              title="Boshlanish sanasi"
+              title={t('profit.dateFromTitle')}
             />
           </div>
 
@@ -1042,7 +1025,7 @@ export default function ProfitPage() {
                 setActivePreset('custom');
               }}
               className="w-full px-2.5 py-2 text-xs bg-background border border-input rounded-xl outline-none focus:ring-2 focus:ring-primary/50"
-              title="Tugash sanasi"
+              title={t('profit.dateToTitle')}
             />
           </div>
         </div>
@@ -1054,40 +1037,40 @@ export default function ProfitPage() {
         <div className="flex items-center justify-between border-b border-border pb-3 flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <BarChart2 size={18} className="text-primary" />
-            <h2 className="font-bold text-sm">Vizual tahlil va Ko&apos;rsatkichlar</h2>
+            <h2 className="font-bold text-sm">{t('profit.analyticsTitle')}</h2>
           </div>
-          <div className="flex items-center gap-1 bg-muted p-1 rounded-xl text-xs">
+          <div className="grid w-full grid-cols-2 gap-1 rounded-xl bg-muted p-1 text-xs sm:flex sm:w-auto sm:items-center">
             <button
               onClick={() => setChartTab('monthly')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
+              className={`px-3 py-1.5 rounded-lg font-medium transition-colors whitespace-nowrap ${
                 chartTab === 'monthly' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              12 oylik dinamika
+              {t('profit.tab12Months')}
             </button>
             <button
               onClick={() => setChartTab('daily')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
+              className={`px-3 py-1.5 rounded-lg font-medium transition-colors whitespace-nowrap ${
                 chartTab === 'daily' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              Kunlik dinamika
+              {t('profit.tabDaily')}
             </button>
             <button
               onClick={() => setChartTab('payment_method')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
+              className={`px-3 py-1.5 rounded-lg font-medium transition-colors whitespace-nowrap ${
                 chartTab === 'payment_method' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              To&apos;lov kanallari
+              {t('profit.tabPaymentChannels')}
             </button>
             <button
               onClick={() => setChartTab('admins')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
+              className={`px-3 py-1.5 rounded-lg font-medium transition-colors whitespace-nowrap ${
                 chartTab === 'admins' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              Kassirlar ulushi
+              {t('profit.tabCashiers')}
             </button>
           </div>
         </div>
@@ -1095,17 +1078,14 @@ export default function ProfitPage() {
         {/* Tab 1: Monthly Bar Chart */}
         {chartTab === 'monthly' && (
           <div>
-            <p className="text-xs text-muted-foreground mb-3">Oxirgi 12 oy davomidagi oylik umumiy tushum dinamikasi</p>
+            <p className="text-xs text-muted-foreground mb-3">{t('profit.monthlyChartSub')}</p>
             <ResponsiveContainer width="100%" height={230}>
               <BarChart data={stats?.chart_data || []} barCategoryGap="25%">
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                 <XAxis
                   dataKey="date"
                   tick={{ fontSize: 10 }}
-                  tickFormatter={(d) => {
-                    const [y, m] = d.split('-');
-                    return new Date(+y, +m - 1).toLocaleString('uz-UZ', { month: 'short', year: '2-digit' });
-                  }}
+                  tickFormatter={(d) => formatMonthKey(d, lang, 'short')}
                 />
                 <YAxis
                   tick={{ fontSize: 10 }}
@@ -1114,11 +1094,8 @@ export default function ProfitPage() {
                   }
                 />
                 <Tooltip
-                  formatter={(v: number) => [formatPrice(v), 'Daromad']}
-                  labelFormatter={(d) => {
-                    const [y, m] = d.split('-');
-                    return new Date(+y, +m - 1).toLocaleString('uz-UZ', { month: 'long', year: 'numeric' });
-                  }}
+                  formatter={(v: number) => [formatMoney(v, lang), t('profit.revenue')]}
+                  labelFormatter={(d) => formatMonthKey(String(d), lang)}
                   contentStyle={{ backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', borderRadius: '1rem', fontSize: '12px' }}
                 />
                 <Bar dataKey="revenue" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={45} />
@@ -1130,7 +1107,7 @@ export default function ProfitPage() {
         {/* Tab 2: Daily Bar Chart */}
         {chartTab === 'daily' && (
           <div>
-            <p className="text-xs text-muted-foreground mb-3">Joriy oyning kunlar kesimida tushumlar ko&apos;rsatkichi</p>
+            <p className="text-xs text-muted-foreground mb-3">{t('profit.dailyChartSub')}</p>
             <ResponsiveContainer width="100%" height={230}>
               <BarChart data={stats?.daily_chart || []} barCategoryGap="15%">
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
@@ -1142,8 +1119,8 @@ export default function ProfitPage() {
                   }
                 />
                 <Tooltip
-                  formatter={(v: number) => [formatPrice(v), 'Daromad']}
-                  labelFormatter={(d) => `${d}-kun`}
+                  formatter={(v: number) => [formatMoney(v, lang), t('profit.revenue')]}
+                  labelFormatter={(d) => t('profit.dayLabel', { day: String(d) })}
                   contentStyle={{ backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', borderRadius: '1rem', fontSize: '12px' }}
                 />
                 <Bar dataKey="revenue" fill="#8b5cf6" radius={[4, 4, 0, 0]} maxBarSize={25} />
@@ -1158,14 +1135,14 @@ export default function ProfitPage() {
             {/* By Payment Method */}
             <div className="space-y-3.5 bg-muted/20 p-4 rounded-2xl border border-border">
               <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Banknote size={15} /> To&apos;lov usullari ulushi
+                <Banknote size={15} /> {t('profit.byPaymentMethod')}
               </h3>
               <div className="space-y-3">
                 {stats?.by_payment_method?.map((pm) => (
                   <div key={pm.method} className="space-y-1">
                     <div className="flex justify-between text-xs">
-                      <span className="font-semibold">{pm.label}</span>
-                      <span className="text-muted-foreground">{pm.count} ta ({pm.percent}%)</span>
+                      <span className="font-semibold">{t(paymentKey(pm.method))}</span>
+                      <span className="text-muted-foreground">{t('profit.countPercent', { count: formatNumber(pm.count, lang), percent: formatNumber(pm.percent, lang) })}</span>
                     </div>
                     <div className="h-2.5 bg-muted rounded-full overflow-hidden">
                       <div
@@ -1173,7 +1150,7 @@ export default function ProfitPage() {
                         style={{ width: `${pm.percent}%` }}
                       />
                     </div>
-                    <p className="text-[11px] text-right text-muted-foreground font-mono">{formatPrice(pm.revenue)}</p>
+                    <p className="text-[11px] text-right text-muted-foreground font-mono">{formatMoney(pm.revenue, lang)}</p>
                   </div>
                 ))}
               </div>
@@ -1182,22 +1159,22 @@ export default function ProfitPage() {
             {/* By Tariff */}
             <div className="space-y-3.5 bg-muted/20 p-4 rounded-2xl border border-border">
               <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Tag size={15} /> Tariflar bo&apos;yicha daromad
+                <Tag size={15} /> {t('profit.byTariff')}
               </h3>
               <div className="space-y-3">
-                {stats?.by_tariff?.map((t) => (
-                  <div key={t.name} className="space-y-1">
+                {stats?.by_tariff?.map((tr) => (
+                  <div key={tr.name} className="space-y-1">
                     <div className="flex justify-between text-xs">
-                      <span className="font-semibold">{t.name}</span>
-                      <span className="text-muted-foreground">{t.count} ta ({t.percent}%)</span>
+                      <span className="font-semibold">{tr.name}</span>
+                      <span className="text-muted-foreground">{t('profit.countPercent', { count: formatNumber(tr.count, lang), percent: formatNumber(tr.percent, lang) })}</span>
                     </div>
                     <div className="h-2.5 bg-muted rounded-full overflow-hidden">
                       <div
                         className="h-full bg-purple-500 rounded-full transition-all duration-500"
-                        style={{ width: `${t.percent}%` }}
+                        style={{ width: `${tr.percent}%` }}
                       />
                     </div>
-                    <p className="text-[11px] text-right text-muted-foreground font-mono">{formatPrice(t.revenue)}</p>
+                    <p className="text-[11px] text-right text-muted-foreground font-mono">{formatMoney(tr.revenue, lang)}</p>
                   </div>
                 ))}
               </div>
@@ -1208,7 +1185,7 @@ export default function ProfitPage() {
         {/* Tab 4: Cashiers Performance */}
         {chartTab === 'admins' && (
           <div className="space-y-3 pt-2">
-            <p className="text-xs text-muted-foreground">Qaysi kassir / administrator qancha to&apos;lov qabul qilgan</p>
+            <p className="text-xs text-muted-foreground">{t('profit.cashierSub')}</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
               {stats?.by_admin?.map((adm) => (
                 <div key={adm.admin_name} className="bg-muted/30 border border-border p-4 rounded-2xl space-y-2">
@@ -1218,15 +1195,15 @@ export default function ProfitPage() {
                     </div>
                     <div>
                       <p className="font-semibold text-xs">{adm.admin_name}</p>
-                      <p className="text-[10px] text-muted-foreground">{adm.count} ta tranzaksiya</p>
+                      <p className="text-[10px] text-muted-foreground">{t('profit.countTransactions', { count: adm.count })}</p>
                     </div>
                   </div>
                   <div className="pt-1">
-                    <p className="text-sm font-bold text-foreground">{formatPrice(adm.revenue)}</p>
+                    <p className="text-sm font-bold text-foreground">{formatMoney(adm.revenue, lang)}</p>
                     <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden mt-1.5">
                       <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${adm.percent}%` }} />
                     </div>
-                    <p className="text-[10px] text-muted-foreground text-right mt-1">{adm.percent}% jami ulush</p>
+                    <p className="text-[10px] text-muted-foreground text-right mt-1">{t('profit.shareTotal', { percent: formatNumber(adm.percent, lang) })}</p>
                   </div>
                 </div>
               ))}
@@ -1241,15 +1218,15 @@ export default function ProfitPage() {
         <div className="p-5 border-b border-border flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-2">
             <Wallet size={18} className="text-primary" />
-            <h2 className="font-bold text-sm">To&apos;lovlar jurnali</h2>
+            <h2 className="font-bold text-sm">{t('profit.paymentJournal')}</h2>
             <span className="text-xs bg-primary/10 text-primary font-bold px-2 py-0.5 rounded-full">
-              {sortedTransactions.length} ta
+              {t('general.count', { count: formatNumber(sortedTransactions.length, lang) })}
             </span>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="text-xs text-muted-foreground">Ko&apos;rsatilgan summa:</span>
-            <span className="text-base font-extrabold text-primary">{formatPrice(displayedTotalSum)}</span>
+            <span className="text-xs text-muted-foreground">{t('profit.displayedAmount')}</span>
+            <span className="text-base font-extrabold text-primary">{formatMoney(displayedTotalSum, lang)}</span>
           </div>
         </div>
 
@@ -1259,30 +1236,30 @@ export default function ProfitPage() {
             <div className="w-14 h-14 rounded-2xl bg-muted/60 flex items-center justify-center">
               <Wallet size={28} className="opacity-30" />
             </div>
-            <p className="text-sm font-medium">To&apos;lovlar topilmadi</p>
-            <p className="text-xs text-muted-foreground">Kiritilgan filtrlar bo&apos;yicha hech qanday to&apos;lov mavjud emas</p>
+            <p className="text-sm font-medium">{t('profit.noPaymentsTitle')}</p>
+            <p className="text-xs text-muted-foreground">{t('profit.noPaymentsSub')}</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead>
                 <tr className="bg-muted/40 text-muted-foreground uppercase tracking-wider text-[11px] border-b border-border">
-                  <th className="px-4 py-3 font-semibold"># / Chek ID</th>
-                  <th className="px-4 py-3 font-semibold">Mijoz</th>
-                  <th className="px-4 py-3 font-semibold">Tarif</th>
-                  <th className="px-4 py-3 font-semibold">To&apos;lov summasi</th>
-                  <th className="px-4 py-3 font-semibold">To&apos;lov usuli</th>
-                  <th className="px-4 py-3 font-semibold">Kassir</th>
+                  <th className="px-4 py-3 font-semibold">{t('profit.col.receipt')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('profit.col.member')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('profit.col.tariff')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('profit.col.amount')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('profit.col.method')}</th>
+                  <th className="px-4 py-3 font-semibold">{t('profit.col.cashier')}</th>
                   <th
                     className="px-4 py-3 font-semibold cursor-pointer select-none hover:text-foreground transition-colors"
                     onClick={() => setSortAsc(!sortAsc)}
                   >
                     <span className="flex items-center gap-1">
-                      Sana <ArrowUpDown size={12} />
+                      {t('profit.col.date')} <ArrowUpDown size={12} />
                     </span>
                   </th>
-                  <th className="px-4 py-3 font-semibold">Holat</th>
-                  <th className="px-4 py-3 font-semibold text-center">Amallar</th>
+                  <th className="px-4 py-3 font-semibold">{t('profit.col.status')}</th>
+                  <th className="px-4 py-3 font-semibold text-center">{t('profit.col.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -1323,12 +1300,12 @@ export default function ProfitPage() {
 
                       {/* 4. Price & Discount */}
                       <td className="px-4 py-3.5">
-                        <div className="font-bold text-sm text-foreground">{formatPrice(tx.price)}</div>
+                        <div className="font-bold text-sm text-foreground">{formatMoney(tx.price, lang)}</div>
                         {tx.discount_percent > 0 && (
                           <div className="flex items-center gap-1.5 text-[10px]">
-                            <span className="text-muted-foreground line-through">{formatPrice(tx.price_full)}</span>
+                            <span className="text-muted-foreground line-through">{formatMoney(tx.price_full, lang)}</span>
                             <span className="text-emerald-600 font-semibold bg-emerald-500/10 px-1 rounded">
-                              -{tx.discount_percent}%
+                              -{formatNumber(tx.discount_percent, lang)}%
                             </span>
                           </div>
                         )}
@@ -1339,7 +1316,7 @@ export default function ProfitPage() {
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-semibold border ${pm.bg} ${pm.text} ${pm.border}`}
                         >
-                          <span>{pm.icon}</span> {pm.label}
+                          <span>{pm.icon}</span> {t(pm.labelKey)}
                         </span>
                       </td>
 
@@ -1347,28 +1324,28 @@ export default function ProfitPage() {
                       <td className="px-4 py-3.5 text-muted-foreground">
                         <div className="flex items-center gap-1.5">
                           <User size={13} className="text-muted-foreground/70" />
-                          <span>{tx.created_by_admin_name || 'Tizim'}</span>
+                          <span>{tx.created_by_admin_name || t('journal.system')}</span>
                         </div>
                       </td>
 
                       {/* 7. Date & Time */}
                       <td className="px-4 py-3.5 text-muted-foreground whitespace-nowrap">
-                        {formatDateTime(tx.date)}
+                        {formatDateTime(tx.date, lang)}
                       </td>
 
                       {/* 8. Status */}
                       <td className="px-4 py-3.5">
                         {tx.is_deleted ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-destructive/10 text-destructive">
-                            <X size={11} /> Bekor qilingan
+                            <X size={11} /> {t('profit.statusCancelled')}
                           </span>
                         ) : tx.is_active ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                            <CheckCircle2 size={11} /> Faol
+                            <CheckCircle2 size={11} /> {t('profit.statusActive')}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-muted text-muted-foreground">
-                            Eski
+                            {t('profit.statusOld')}
                           </span>
                         )}
                       </td>
@@ -1379,7 +1356,7 @@ export default function ProfitPage() {
                           <button
                             onClick={() => setSelectedReceipt(tx)}
                             className="p-1.5 rounded-lg hover:bg-primary/10 text-primary transition-colors"
-                            title="Kvitansiya / Chekni ko'rish va chop etish"
+                            title={t('profit.viewReceiptTitle')}
                           >
                             <Receipt size={15} />
                           </button>
@@ -1388,7 +1365,7 @@ export default function ProfitPage() {
                             <button
                               onClick={() => setSubToDelete(tx)}
                               className="p-1.5 rounded-lg hover:bg-destructive/10 text-destructive transition-colors"
-                              title="Obunani bekor qilish"
+                              title={t('profit.cancelSubTitle')}
                             >
                               <Trash2 size={15} />
                             </button>
@@ -1410,7 +1387,7 @@ export default function ProfitPage() {
               onClick={() => setVisibleCount((v) => v + 50)}
               className="px-5 py-2 text-xs font-semibold bg-primary/10 text-primary rounded-xl hover:bg-primary/20 transition-colors"
             >
-              Yana ko&apos;rsatish ({sortedTransactions.length - visibleCount} ta qoldi)
+              {t('profit.showMore', { count: sortedTransactions.length - visibleCount })}
             </button>
           </div>
         )}
@@ -1433,15 +1410,15 @@ export default function ProfitPage() {
               </div>
 
               <div className="text-center space-y-1">
-                <h3 className="font-bold text-base">To&apos;lovni bekor qilmoqchimisiz?</h3>
+                <h3 className="font-bold text-base">{t('profit.cancelDialogTitle')}</h3>
                 <p className="text-xs text-muted-foreground">
-                  Mijoz: <span className="font-semibold text-foreground">{subToDelete.member_name}</span>
+                  {t('profit.cancelDialogMember')} <span className="font-semibold text-foreground">{subToDelete.member_name}</span>
                   <br />
-                  Tarif: <span className="font-semibold text-foreground">{subToDelete.tariff_name}</span> (
-                  {formatPrice(subToDelete.price)})
+                  {t('profit.cancelDialogTariff')} <span className="font-semibold text-foreground">{subToDelete.tariff_name}</span> (
+                  {formatMoney(subToDelete.price, lang)})
                 </p>
                 <p className="text-[11px] text-destructive pt-2">
-                  ⚠️ Bu amal obunani to&apos;xtatadi va mijozning turniketdan o&apos;tishini cheklaydi.
+                  {t('profit.cancelDialogWarning')}
                 </p>
               </div>
 
@@ -1452,7 +1429,7 @@ export default function ProfitPage() {
                   disabled={deleting}
                   className="flex-1 py-2.5 rounded-xl border border-border text-xs font-semibold hover:bg-accent"
                 >
-                  Bekor qilish
+                  {t('profit.cancelDialogBack')}
                 </button>
                 <button
                   type="button"
@@ -1460,7 +1437,7 @@ export default function ProfitPage() {
                   disabled={deleting}
                   className="flex-1 py-2.5 rounded-xl bg-destructive text-destructive-foreground text-xs font-semibold hover:bg-destructive/90 flex items-center justify-center gap-1.5"
                 >
-                  {deleting ? <Loader2 size={14} className="animate-spin" /> : 'Ha, bekor qilinsin'}
+                  {deleting ? <Loader2 size={14} className="animate-spin" /> : t('profit.cancelDialogConfirm')}
                 </button>
               </div>
             </div>

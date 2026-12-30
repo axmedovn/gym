@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { OccupancyData, OccupancyMember } from '@/lib/types';
 import { api, API_BASE_URL } from '@/lib/api';
 import { formatTashkentDate } from '@/lib/utils';
+import { useLanguage } from '@/lib/i18n';
 import { Users, LogOut, Clock, ShieldCheck, Flame, RefreshCw } from 'lucide-react';
 
 interface LiveOccupancyProps {
@@ -10,6 +11,7 @@ interface LiveOccupancyProps {
 }
 
 export function LiveOccupancy({ onOccupancyChange }: LiveOccupancyProps) {
+  const { t, lang } = useLanguage();
   const [data, setData] = useState<OccupancyData>({
     current_count: 0,
     capacity_limit: 100,
@@ -40,7 +42,7 @@ export function LiveOccupancy({ onOccupancyChange }: LiveOccupancyProps) {
   }, [fetchOccupancy]);
 
   const handleCheckout = async (member: OccupancyMember) => {
-    if (!confirm(`${member.full_name} ni zaldan chiqarishni tasdiqlaysizmi?`)) return;
+    if (!confirm(t('occupancy.checkoutConfirm', { name: member.full_name }))) return;
     setCheckingOutId(member.id);
     try {
       await api.post(`/hardware/occupancy/${member.id}/checkout`, {});
@@ -50,7 +52,7 @@ export function LiveOccupancy({ onOccupancyChange }: LiveOccupancyProps) {
         members: prev.members.filter((m) => m.id !== member.id),
       }));
     } catch (e) {
-      alert('Chiqarishda xatolik yuz berdi');
+      alert(t('occupancy.checkoutError'));
     } finally {
       setCheckingOutId(null);
     }
@@ -75,27 +77,27 @@ export function LiveOccupancy({ onOccupancyChange }: LiveOccupancyProps) {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="font-semibold text-foreground">Hozir zalda</h3>
+              <h3 className="font-semibold text-foreground">{t('occupancy.title')}</h3>
               <span className="flex h-2 w-2 relative">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
               </span>
             </div>
-            <p className="text-xs text-muted-foreground">Turniket orqali kirgan faol mijozlar</p>
+            <p className="text-xs text-muted-foreground">{t('occupancy.subtitle')}</p>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
           <div className={`px-3 py-1.5 rounded-lg border font-mono font-bold text-sm flex items-center gap-1.5 ${statusColor}`}>
             <Flame size={15} />
-            <span>{data.current_count} / {data.capacity_limit} kishi</span>
+            <span>{t('occupancy.people', { count: data.current_count, limit: data.capacity_limit })}</span>
             <span className="text-xs font-normal opacity-80">({percentage}%)</span>
           </div>
           <button
             onClick={fetchOccupancy}
             disabled={loading}
             className="p-1.5 text-muted-foreground hover:text-foreground rounded-lg hover:bg-accent transition"
-            title="Yangilash"
+            title={t('general.refresh')}
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           </button>
@@ -114,7 +116,7 @@ export function LiveOccupancy({ onOccupancyChange }: LiveOccupancyProps) {
       {data.members.length === 0 ? (
         <div className="text-center py-6 border border-dashed border-border rounded-lg">
           <Users size={32} className="mx-auto text-muted-foreground/40 mb-2" />
-          <p className="text-sm text-muted-foreground">Hozirda zalda hech kim yo&apos;q</p>
+          <p className="text-sm text-muted-foreground">{t('occupancy.empty')}</p>
         </div>
       ) : (
         <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
@@ -150,11 +152,11 @@ export function LiveOccupancy({ onOccupancyChange }: LiveOccupancyProps) {
                 <div className="text-right">
                   <div className="flex items-center gap-1 text-xs text-emerald-400 font-medium">
                     <Clock size={12} />
-                    <span>{member.duration_minutes} daqiqa</span>
+                    <span>{t('occupancy.minutes', { count: member.duration_minutes })}</span>
                   </div>
                   {member.last_entry_at && (
                     <span className="text-[10px] text-muted-foreground">
-                      Kirgan: {formatTashkentDate(member.last_entry_at, { hour: '2-digit', minute: '2-digit' })}
+                      {t('occupancy.enteredAt')} {formatTashkentDate(member.last_entry_at, { hour: '2-digit', minute: '2-digit' }, lang)}
                     </span>
                   )}
                 </div>
@@ -163,10 +165,10 @@ export function LiveOccupancy({ onOccupancyChange }: LiveOccupancyProps) {
                   onClick={() => handleCheckout(member)}
                   disabled={checkingOutId === member.id}
                   className="px-2.5 py-1 text-xs font-medium text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 rounded-md transition flex items-center gap-1"
-                  title="Qo'lda zaldan chiqarish"
+                  title={t('occupancy.checkoutTitle')}
                 >
                   <LogOut size={12} />
-                  <span>{checkingOutId === member.id ? '...' : 'Chiqarish'}</span>
+                  <span>{checkingOutId === member.id ? '...' : t('occupancy.checkout')}</span>
                 </button>
               </div>
             </div>

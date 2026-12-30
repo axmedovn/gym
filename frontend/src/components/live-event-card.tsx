@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { AlertTriangle, CheckCircle, XCircle, User } from 'lucide-react';
 import { LiveEvent } from '@/lib/types';
 import { API_BASE_URL } from '@/lib/api';
-import { formatDateTime } from '@/lib/utils';
+import { formatDate, formatDateTime } from '@/lib/utils';
 import { useLanguage } from '@/lib/i18n';
 
 interface LiveEventCardProps {
@@ -12,7 +12,7 @@ interface LiveEventCardProps {
 }
 
 export function LiveEventCard({ event, onDismiss }: LiveEventCardProps) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const isManual = event.type === 'manual_open_alert';
   const isSuccess = event.event_type === 'FACE_VERIFIED';
   const isDenied = event.event_type?.includes('DENIED');
@@ -60,7 +60,7 @@ export function LiveEventCard({ event, onDismiss }: LiveEventCardProps) {
           {event.snapshot_url ? (
             <img
               src={`${API_BASE_URL}${event.snapshot_url}`}
-              alt="Snapshot"
+              alt={t('journal.col.snapshot')}
               className="w-full h-full object-cover"
             />
           ) : event.member?.photo_url ? (
@@ -83,7 +83,7 @@ export function LiveEventCard({ event, onDismiss }: LiveEventCardProps) {
               <p className="text-xl font-semibold truncate">{event.member.full_name}</p>
               {event.member.end_date && (
                 <p className="text-sm text-muted-foreground">
-                  {t('card.expires')} {event.member.end_date}
+                  {t('card.expires')} {formatDate(event.member.end_date, lang)}
                 </p>
               )}
               {event.member.remaining_visits !== null && event.member.remaining_visits !== undefined && (
@@ -104,7 +104,7 @@ export function LiveEventCard({ event, onDismiss }: LiveEventCardProps) {
           )}
 
           <p className="text-xs text-muted-foreground mt-2">
-            {event.timestamp ? formatDateTime(event.timestamp) : ''}
+            {event.timestamp ? formatDateTime(event.timestamp, lang) : ''}
           </p>
         </div>
 

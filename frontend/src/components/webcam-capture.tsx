@@ -2,12 +2,14 @@
 import { useRef, useCallback, useState } from 'react';
 import Webcam from 'react-webcam';
 import { Camera, Upload, RotateCcw } from 'lucide-react';
+import { useLanguage } from '@/lib/i18n';
 
 interface WebcamCaptureProps {
   onCapture: (file: File) => void;
 }
 
 export function WebcamCapture({ onCapture }: WebcamCaptureProps) {
+  const { t } = useLanguage();
   const webcamRef = useRef<Webcam>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<'upload' | 'camera'>('upload');
@@ -44,7 +46,7 @@ export function WebcamCapture({ onCapture }: WebcamCaptureProps) {
             mode === 'camera' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground hover:bg-accent'
           }`}
         >
-          <Camera size={16} /> Camera
+          <Camera size={16} /> {t('webcam.camera')}
         </button>
         <button
           type="button"
@@ -53,7 +55,7 @@ export function WebcamCapture({ onCapture }: WebcamCaptureProps) {
             mode === 'upload' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground hover:bg-accent'
           }`}
         >
-          <Upload size={16} /> Upload
+          <Upload size={16} /> {t('webcam.upload')}
         </button>
       </div>
 
@@ -61,7 +63,7 @@ export function WebcamCapture({ onCapture }: WebcamCaptureProps) {
         <div className="space-y-2">
           {preview ? (
             <div className="relative">
-              <img src={preview} alt="Captured" className="w-full rounded-md" />
+              <img src={preview} alt={t('reg.previewAlt')} className="w-full rounded-md" />
               <button
                 type="button"
                 onClick={() => setPreview(null)}
@@ -84,7 +86,7 @@ export function WebcamCapture({ onCapture }: WebcamCaptureProps) {
                 onClick={capture}
                 className="w-full py-2 bg-primary text-primary-foreground rounded-md text-sm font-medium hover:bg-primary/90"
               >
-                📸 Take Photo
+                {t('webcam.takePhoto')}
               </button>
             </>
           )}
@@ -94,7 +96,7 @@ export function WebcamCapture({ onCapture }: WebcamCaptureProps) {
       {mode === 'upload' && (
         <div className="space-y-2">
           {preview && (
-            <img src={preview} alt="Preview" className="w-full max-h-48 object-cover rounded-md" />
+            <img src={preview} alt={t('reg.previewAlt')} className="w-full max-h-48 object-cover rounded-md" />
           )}
           <input
             ref={fileInputRef}
@@ -108,7 +110,7 @@ export function WebcamCapture({ onCapture }: WebcamCaptureProps) {
             onClick={() => fileInputRef.current?.click()}
             className="w-full py-2 border-2 border-dashed border-border rounded-md text-muted-foreground text-sm hover:border-primary hover:text-foreground transition-colors"
           >
-            Click to browse photo
+            {t('webcam.browse')}
           </button>
         </div>
       )}

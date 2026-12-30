@@ -1,21 +1,21 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
 import { api } from '@/lib/api';
-import { useLanguage } from '@/lib/i18n';
+import { useLanguage, localizeApiError, type DictionaryKey } from '@/lib/i18n';
 import { Tariff } from '@/lib/types';
 import {
   Plus, Pencil, Loader2, Tag, X, Clock,
   Hash, ToggleLeft, ToggleRight, CheckCircle,
   Infinity, Zap, Wallet,
 } from 'lucide-react';
-import { formatDate } from '@/lib/utils';
+import { formatDate, formatNumber } from '@/lib/utils';
 import { Portal } from '@/components/portal';
 /* ══════════════════════════════════════════════
    TARIFF MODAL
 ══════════════════════════════════════════════ */
 function TariffModal({
   editTariff, onClose, onSaved }: { editTariff: Tariff | null; onClose: () => void; onSaved: () => void }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [form, setForm] = useState({
     name:          editTariff?.name          ?? '',
     type:          editTariff?.type          ?? 'UNLIMITED_DAYS',
@@ -26,14 +26,14 @@ function TariffModal({
   const [submitting, setSubmitting] = useState(false);
   const [error,      setError]      = useState('');
 
-  const PRESETS = [
-    { label: '7 kun',  days: 7 },
-    { label: '14 kun', days: 14 },
-    { label: '1 oy',   days: 30 },
-    { label: '2 oy',   days: 60 },
-    { label: '3 oy',   days: 90 },
-    { label: '6 oy',   days: 180 },
-    { label: '1 yil',  days: 365 },
+  const PRESETS: { labelKey: DictionaryKey; days: number }[] = [
+    { labelKey: 'tariff.preset7',   days: 7 },
+    { labelKey: 'tariff.preset14',  days: 14 },
+    { labelKey: 'tariff.preset30',  days: 30 },
+    { labelKey: 'tariff.preset60',  days: 60 },
+    { labelKey: 'tariff.preset90',  days: 90 },
+    { labelKey: 'tariff.preset180', days: 180 },
+    { labelKey: 'tariff.preset365', days: 365 },
   ];
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -51,7 +51,7 @@ function TariffModal({
       onSaved(); onClose();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { detail?: string } } };
-      setError(e.response?.data?.detail || t('general.save') + 'da xatolik yuz berdi');
+      setError(localizeApiError(e.response?.data?.detail, lang, t('tariff.saveFailed')));
     } finally { setSubmitting(false); }
   };
 
@@ -69,7 +69,7 @@ function TariffModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
           <div className="flex items-center gap-2">
             <Tag size={17} className="text-primary" />
-            <h2 className="font-bold">{editTariff ? 'Ta\'rifni tahrirlash' : 'Yangi ta\'rif'}</h2>
+            <h2 className="font-bold">{editTariff ? t('tariff.edit') : t('tariff.new')}</h2>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-accent transition-colors text-muted-foreground">
             <X size={17} />
@@ -83,7 +83,7 @@ function TariffModal({
           <div className="space-y-1.5">
             <label className="text-sm font-medium">{t('tariff.name')} <span className="text-destructive">*</span></label>
             <input required value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-              placeholder="masalan, Oylik cheksiz"
+              placeholder={t('tariff.namePlaceholder')}
               className="w-full px-3.5 py-2.5 rounded-lg bg-background border border-input text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
           </div>
 
@@ -116,7 +116,7 @@ function TariffModal({
               {PRESETS.map(p => (
                 <button key={p.days} type="button" onClick={() => setForm(f => ({ ...f, duration_days: p.days }))}
                   className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${form.duration_days === p.days ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:bg-accent'}`}>
-                  {p.label}
+                  {t(p.labelKey)}
                 </button>
               ))}
             </div>
@@ -156,18 +156,20 @@ function TariffModal({
                 <div>
                   <p className="font-bold">{form.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {form.duration_days} kun ·{' '}
-                    {form.type === 'LIMITED_VISITS' && form.visit_limit ? `${form.visit_limit} tashrif` : t('tariff.timeDesc')}
+                    {t('general.day', { count: form.duration_days })} ·{' '}
+                    {form.type === 'LIMITED_VISITS' && form.visit_limit
+                      ? t('tariff.visitCount', { count: Number(form.visit_limit) })
+                      : t('tariff.timeDesc')}
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-xl font-black text-primary">{Number(form.price).toLocaleString()}</p>
+                  <p className="text-xl font-black text-primary">{formatNumber(Number(form.price), lang)}</p>
                   <p className="text-xs text-muted-foreground">UZS</p>
                 </div>
               </div>
               {perDay !== null && perDay > 0 && (
                 <p className="text-xs text-muted-foreground border-t border-border/50 pt-2">
-                  ≈ {perDay.toLocaleString()} UZS / kun
+                  ≈ {formatNumber(perDay, lang)} {t('tariff.perDayUnit')}
                 </p>
               )}
             </div>
@@ -202,7 +204,7 @@ function TariffModal({
    TARIFF CARD
 ══════════════════════════════════════════════ */
 function TariffCard({ tariff, onEdit, onToggle }: { tariff: Tariff; onEdit: () => void; onToggle: () => void }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const priceNum = parseFloat(tariff.price);
   const perDay   = priceNum && tariff.duration_days ? Math.round(priceNum / tariff.duration_days) : null;
 
@@ -217,7 +219,7 @@ function TariffCard({ tariff, onEdit, onToggle }: { tariff: Tariff; onEdit: () =
           </div>
           <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium ${tariff.type === 'LIMITED_VISITS' ? 'bg-amber-500/10 text-amber-600' : 'bg-blue-500/10 text-blue-600'}`}>
             {tariff.type === 'LIMITED_VISITS' ? <Hash size={10} /> : <Clock size={10} />}
-            {tariff.type === 'LIMITED_VISITS' ? 'Cheklangan marta' : t('tariff.timeDesc')}
+            {tariff.type === 'LIMITED_VISITS' ? t('tariff.limitedVisits') : t('tariff.timeDesc')}
           </span>
         </div>
         <button onClick={onEdit} className="p-2 rounded-xl hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0">
@@ -249,18 +251,18 @@ function TariffCard({ tariff, onEdit, onToggle }: { tariff: Tariff; onEdit: () =
         <div>
           <p className="text-[10px] text-muted-foreground">{t('tariff.totalPrice')}</p>
           <p className="text-xl font-black text-primary leading-tight">
-            {Number(tariff.price).toLocaleString()}
+            {formatNumber(Number(tariff.price), lang)}
             <span className="text-xs font-normal text-muted-foreground ml-1">UZS</span>
           </p>
         </div>
         <button onClick={onToggle}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${tariff.is_active ? 'bg-green-500/10 text-green-600 hover:bg-red-500/10 hover:text-red-500' : 'bg-muted text-muted-foreground hover:bg-green-500/10 hover:text-green-600'}`}>
           {tariff.is_active ? <ToggleRight size={14} /> : <ToggleLeft size={14} />}
-          {tariff.is_active ? 'Faol' : 'Faol emas'}
+          {tariff.is_active ? t('tariff.statusActive') : t('tariff.statusInactive')}
         </button>
       </div>
 
-      <p className="text-[10px] text-muted-foreground">{t('tariff.created')} {formatDate(tariff.created_at)}</p>
+      <p className="text-[10px] text-muted-foreground">{t('tariff.created')} {formatDate(tariff.created_at, lang)}</p>
     </div>
   );
 }
@@ -269,7 +271,7 @@ function TariffCard({ tariff, onEdit, onToggle }: { tariff: Tariff; onEdit: () =
    TARIFFS PAGE
 ══════════════════════════════════════════════ */
 export default function TariffsPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [tariffs,    setTariffs]    = useState<Tariff[]>([]);
   const [loading,    setLoading]    = useState(true);
   const [showModal,  setShowModal]  = useState(false);
@@ -311,7 +313,7 @@ export default function TariffsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{t('tariff.title')}</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">{active} faol · {inactive} faol emas</p>
+          <p className="text-xs text-muted-foreground mt-0.5">{t('tariff.activeCount', { active, inactive })}</p>
         </div>
         <button onClick={openCreate}
           className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 shadow-sm hover:shadow-primary/20 hover:shadow-md transition-all">
@@ -322,10 +324,10 @@ export default function TariffsPage() {
       {/* Summary chips */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {([
-          { label: 'Barchasi',   value: active + inactive, icon: Tag,         color: 'text-blue-500',  bg: 'bg-blue-500/10',  f: 'all'      },
-          { label: 'Faol',       value: active,            icon: CheckCircle, color: 'text-green-500', bg: 'bg-green-500/10', f: 'active'   },
-          { label: 'Faol emas',  value: inactive,          icon: Zap,         color: 'text-muted-foreground', bg: 'bg-muted', f: 'inactive' },
-          { label: 'Maxsus (Admin)', value: special,       icon: Infinity,    color: 'text-purple-500', bg: 'bg-purple-500/10', f: 'special' },
+          { label: t('general.all'),        value: active + inactive, icon: Tag,         color: 'text-blue-500',  bg: 'bg-blue-500/10',  f: 'all'      },
+          { label: t('tariff.statusActive'), value: active,           icon: CheckCircle, color: 'text-green-500', bg: 'bg-green-500/10', f: 'active'   },
+          { label: t('tariff.statusInactive'), value: inactive,       icon: Zap,         color: 'text-muted-foreground', bg: 'bg-muted', f: 'inactive' },
+          { label: t('tariff.special'),     value: special,           icon: Infinity,    color: 'text-purple-500', bg: 'bg-purple-500/10', f: 'special' },
         ] as const).map(s => (
           <button key={s.f} onClick={() => setFilter(s.f as any)}
             className={`flex items-center gap-3 p-3 rounded-xl border bg-card transition-all text-left ${filter === s.f ? 'border-primary ring-2 ring-primary/20' : 'border-border hover:border-primary/30'}`}>
@@ -334,7 +336,7 @@ export default function TariffsPage() {
             </div>
             <div>
               <p className="text-xs text-muted-foreground">{s.label}</p>
-              <p className="text-lg font-bold">{s.value}</p>
+              <p className="text-lg font-bold">{formatNumber(s.value, lang)}</p>
             </div>
           </button>
         ))}

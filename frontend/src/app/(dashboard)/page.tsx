@@ -5,7 +5,11 @@ import { api } from '@/lib/api';
 import { useWebSocket } from '@/hooks/use-websocket';
 import { Member, AccessLog, LiveEvent } from '@/lib/types';
 import { LiveOccupancy } from '@/components/live-occupancy';
-import { toTashkentDate, tashkentDayKey, todayTashkent } from '@/lib/utils';
+import { useLanguage, type DictionaryKey } from '@/lib/i18n';
+import {
+  toTashkentDate, tashkentDayKey, todayTashkent,
+  formatDate, formatCalendarDate, formatMonthYear, formatTashkentDate,
+} from '@/lib/utils';
 import {
   Users, CheckCircle, Activity, WifiOff, Zap, UserX,
   TrendingUp, Clock, ShieldCheck, ShieldAlert, RefreshCw,
@@ -63,13 +67,13 @@ function emptyDayBuckets(year: number, month: number): DayBucket[] {
   }));
 }
 
-const EVENT_META: Record<string, { label: string; icon: React.ElementType; cls: string }> = {
-  FACE_VERIFIED:  { label: 'Kirish',          icon: ShieldCheck, cls: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50' },
-  MANUAL_BUTTON:  { label: "Qo'lda",          icon: Zap,         cls: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50' },
-  DENIED_EXPIRED: { label: 'Muddati tugagan',  icon: ShieldAlert, cls: 'text-red-600 bg-red-50 dark:bg-red-950/50' },
-  DENIED_UNKNOWN: { label: "Noma'lum yuz",    icon: UserX,       cls: 'text-slate-500 bg-slate-100 dark:bg-slate-800/50' },
-  AUTO_CHECKOUT:   { label: 'Avtomatik chiqish', icon: ArrowRight, cls: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50' },
-  MANUAL_CHECKOUT: { label: "Qo'lda chiqish",  icon: ArrowRight, cls: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50' },
+const EVENT_META: Record<string, { labelKey: DictionaryKey; icon: React.ElementType; cls: string }> = {
+  FACE_VERIFIED:  { labelKey: 'dash.metaIn',          icon: ShieldCheck, cls: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50' },
+  MANUAL_BUTTON:  { labelKey: 'dash.metaManual',      icon: Zap,         cls: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50' },
+  DENIED_EXPIRED: { labelKey: 'dash.metaExpired',     icon: ShieldAlert, cls: 'text-red-600 bg-red-50 dark:bg-red-950/50' },
+  DENIED_UNKNOWN: { labelKey: 'dash.metaUnknownFace', icon: UserX,       cls: 'text-slate-500 bg-slate-100 dark:bg-slate-800/50' },
+  AUTO_CHECKOUT:   { labelKey: 'dash.metaAutoOut',    icon: ArrowRight, cls: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50' },
+  MANUAL_CHECKOUT: { labelKey: 'dash.metaManualOut',  icon: ArrowRight, cls: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50' },
 };
 
 /* ─── Animated Counter ───────────────────────────────────── */
@@ -116,6 +120,7 @@ function PeriodNav({ label, onPrev, onNext, disableNext }: {
 
 /* ─── Dashboard ──────────────────────────────────────────── */
 export default function DashboardPage() {
+  const { t, lang } = useLanguage();
   const [mounted,   setMounted]   = useState(false);
   const [stats,     setStats]     = useState<Stats>({ total:0, active:0, frozen:0, expired:0, todayIn:0, todayManual:0, todayTotal:0 });
   const [expiring,  setExpiring]  = useState<ExpiringMember[]>([]);
@@ -169,7 +174,7 @@ export default function DashboardPage() {
           direction: log.direction,
           timestamp: log.timestamp,
           snapshot_url: log.snapshot_url,
-          member: log.member_id ? { id: log.member_id, full_name: log.member_name ?? 'Noma\'lum', photo_url: null, status: '', end_date: null, remaining_visits: null } : null,
+          member: log.member_id ? { id: log.member_id, full_name: log.member_name ?? t('general.unknown'), photo_url: null, status: '', end_date: null, remaining_visits: null } : null,
           admin_name: log.admin_name,
         }));
         return [...wsOnly, ...fromDb].slice(0, 40);
@@ -192,7 +197,7 @@ export default function DashboardPage() {
       setUpdated(new Date());
     } catch (e) { console.error(e); }
     finally { setLoading(false); setSpinning(false); }
-  }, []);
+  }, [t]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -240,11 +245,10 @@ export default function DashboardPage() {
   // Monthly chart (last 12 months).
   const monthData = useMemo<MonthBucket[]>(() => (
     (activity?.monthly ?? []).map(item => {
-      const label = new Date(item.year, item.month - 1, 1)
-        .toLocaleString('uz-UZ', { month: 'short', year: '2-digit' });
+      const label = formatMonthYear(item.year, item.month - 1, lang, 'short');
       return { month: label, checkIns: item.checkIns, newMembers: item.newMembers };
     })
-  ), [activity]);
+  ), [activity, lang]);
 
   // Daily chart for the selected month.
   const dayData = useMemo<DayBucket[]>(() => {
@@ -272,7 +276,7 @@ export default function DashboardPage() {
   }, [activity, hourTargetKey]);
 
   // Navigation helpers
-  const dayMonthLabel = useMemo(() => new Date(dayYear, dayMonth, 1).toLocaleString('uz-UZ', { month: 'long', year: 'numeric' }), [dayYear, dayMonth]);
+  const dayMonthLabel = useMemo(() => formatMonthYear(dayYear, dayMonth, lang, 'long'), [dayYear, dayMonth, lang]);
   const isCurrentMonth = dayMonth === nowTashkent.getMonth() && dayYear === nowTashkent.getFullYear();
 
   const prevDayMonth = () => {
@@ -286,17 +290,17 @@ export default function DashboardPage() {
   };
 
   const hourDateLabel = useMemo(() => {
-    if (hourOffset === 0) return 'Bugun';
-    if (hourOffset === -1) return 'Kecha';
-    return hourTargetDate.toLocaleDateString('uz-UZ', { day: 'numeric', month: 'short' });
-  }, [hourOffset, hourTargetDate]);
+    if (hourOffset === 0) return t('general.today');
+    if (hourOffset === -1) return t('general.yesterday');
+    return formatCalendarDate(hourTargetDate, lang, lang === 'en' ? 'MMM d' : 'd MMM');
+  }, [hourOffset, hourTargetDate, lang, t]);
 
   const peakHour = hourData.reduce<HourBucket | null>((a, b) => (!a || b.entries > a.entries) ? b : a, null);
 
   const pieData = [
-    { name: 'Faol',        value: stats.active,  fill: '#22c55e' },
-    { name: 'Muzlatilgan', value: stats.frozen,  fill: '#3b82f6' },
-    { name: 'Tugagan',     value: stats.expired, fill: '#f43f5e' },
+    { name: t('general.active'),  value: stats.active,  fill: '#22c55e' },
+    { name: t('general.frozen'),  value: stats.frozen,  fill: '#3b82f6' },
+    { name: t('general.expired'), value: stats.expired, fill: '#f43f5e' },
   ].filter(d => d.value > 0);
 
   const activeRate = stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 0;
@@ -309,9 +313,9 @@ export default function DashboardPage() {
       {/* ── Header ──────────────────────────────────────────── */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t('dash.title')}</h1>
           <p className="text-sm text-muted-foreground mt-0.5" suppressHydrationWarning>
-            {toTashkentDate(updated).toLocaleDateString('uz-UZ', { weekday: 'long', day: 'numeric', month: 'long' })}
+            {formatDate(updated, lang, lang === 'en' ? 'EEEE, MMMM d' : 'EEEE, d MMMM')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -320,15 +324,15 @@ export default function DashboardPage() {
               ? 'border-emerald-200 text-emerald-700 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400'
               : 'border-border text-muted-foreground bg-muted/50'}`}>
             {connected
-              ? <><span className="relative flex h-1.5 w-1.5"><span className="animate-ping absolute h-full w-full rounded-full bg-emerald-500 opacity-75"/><span className="relative h-1.5 w-1.5 rounded-full bg-emerald-500"/></span>Jonli</>
-              : <><WifiOff size={11}/> Oflayn</>}
+              ? <><span className="relative flex h-1.5 w-1.5"><span className="animate-ping absolute h-full w-full rounded-full bg-emerald-500 opacity-75"/><span className="relative h-1.5 w-1.5 rounded-full bg-emerald-500"/></span>{t('dash.live')}</>
+              : <><WifiOff size={11}/> {t('dash.offline')}</>}
           </div>
           <span className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground px-3 py-1.5 rounded-lg border border-border bg-muted/30" suppressHydrationWarning>
-            <Clock size={11}/> {toTashkentDate(updated).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}
+            <Clock size={11}/> {formatDate(updated, lang, lang === 'en' ? 'hh:mm a' : 'HH:mm')}
           </span>
           <button onClick={() => load(true)} disabled={spinning}
             className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted/50 transition-colors disabled:opacity-50">
-            <RefreshCw size={11} className={spinning ? 'animate-spin' : ''}/> Yangilash
+            <RefreshCw size={11} className={spinning ? 'animate-spin' : ''}/> {t('dash.refresh')}
           </button>
         </div>
       </div>
@@ -336,10 +340,10 @@ export default function DashboardPage() {
       {/* ── KPI Cards ───────────────────────────────────────── */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
-          { label: 'Jami mijozlar',     val: stats.total,      icon: Users,        note: `${stats.active} faol`, accent: '#3b82f6', iconBg: 'bg-blue-50 dark:bg-blue-950/40',     iconColor: 'text-blue-600 dark:text-blue-400' },
-          { label: 'Faol mijozlar',     val: stats.active,     icon: CheckCircle,  note: `${activeRate}% faollik`, accent: '#22c55e', iconBg: 'bg-emerald-50 dark:bg-emerald-950/40', iconColor: 'text-emerald-600 dark:text-emerald-400' },
-          { label: 'Kunlik tashriflar', val: stats.todayTotal, icon: TrendingUp,   note: 'Bugun jami kirish',   accent: '#8b5cf6', iconBg: 'bg-violet-50 dark:bg-violet-950/40',  iconColor: 'text-violet-600 dark:text-violet-400' },
-          { label: 'Yuz tanish',        val: stats.todayIn,    icon: Activity,     note: 'Bugun avtomatik',     accent: '#f59e0b', iconBg: 'bg-amber-50 dark:bg-amber-950/40',    iconColor: 'text-amber-600 dark:text-amber-400' },
+          { label: t('dash.totalMem'),     val: stats.total,      icon: Users,        note: t('dash.activeOfTotal', { active: stats.active }), accent: '#3b82f6', iconBg: 'bg-blue-50 dark:bg-blue-950/40',     iconColor: 'text-blue-600 dark:text-blue-400' },
+          { label: t('dash.activeMem'),    val: stats.active,     icon: CheckCircle,  note: t('dash.activeRate', { rate: activeRate }), accent: '#22c55e', iconBg: 'bg-emerald-50 dark:bg-emerald-950/40', iconColor: 'text-emerald-600 dark:text-emerald-400' },
+          { label: t('dash.dailyVisits'),  val: stats.todayTotal, icon: TrendingUp,   note: t('dash.todayEntriesNote'), accent: '#8b5cf6', iconBg: 'bg-violet-50 dark:bg-violet-950/40',  iconColor: 'text-violet-600 dark:text-violet-400' },
+          { label: t('dash.faceScans'),    val: stats.todayIn,    icon: Activity,     note: t('dash.faceScansNote'), accent: '#f59e0b', iconBg: 'bg-amber-50 dark:bg-amber-950/40',    iconColor: 'text-amber-600 dark:text-amber-400' },
         ].map((k, i) => (
           <div key={i} className="rounded-xl border border-border bg-card p-5 relative overflow-hidden">
             <div className="absolute inset-x-0 top-0 h-0.5 rounded-t-xl" style={{ background: k.accent }} />
@@ -364,12 +368,12 @@ export default function DashboardPage() {
       <div className="rounded-xl border border-border bg-card p-5">
         <div className="flex items-center justify-between mb-5">
           <div>
-            <h2 className="font-semibold text-base">Oylik Ko'rinish</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">Oxirgi 1 yil — tashriflar va yangi mijozlar</p>
+            <h2 className="font-semibold text-base">{t('dash.monthlyOverview')}</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">{t('dash.monthlyOverviewSub')}</p>
           </div>
           <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-violet-500 inline-block"/>Tashriflar</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-emerald-500 inline-block"/>Yangi mijozlar</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-violet-500 inline-block"/>{t('dash.visits')}</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-emerald-500 inline-block"/>{t('dash.newMembers')}</span>
           </div>
         </div>
         {loading ? <Sk className="h-48 w-full" /> : (
@@ -383,8 +387,8 @@ export default function DashboardPage() {
                   tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
                 <Tooltip contentStyle={{ backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '10px', fontSize: 13 }}
                   cursor={{ fill: 'hsl(var(--muted))' }} />
-                <Bar dataKey="checkIns"  name="Tashriflar"     fill="#8b5cf6" radius={[3, 3, 0, 0]} maxBarSize={22} />
-                <Bar dataKey="newMembers" name="Yangi mijozlar" fill="#22c55e" radius={[3, 3, 0, 0]} maxBarSize={22} />
+                <Bar dataKey="checkIns"  name={t('dash.visits')}     fill="#8b5cf6" radius={[3, 3, 0, 0]} maxBarSize={22} />
+                <Bar dataKey="newMembers" name={t('dash.newMembers')} fill="#22c55e" radius={[3, 3, 0, 0]} maxBarSize={22} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -399,11 +403,11 @@ export default function DashboardPage() {
         <div className="rounded-xl border border-border bg-card p-5">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h2 className="font-semibold text-base">Kunlik Tashriflar</h2>
+              <h2 className="font-semibold text-base">{t('dash.dailyTraffic')}</h2>
               <p className="text-xs text-muted-foreground mt-0.5 capitalize">{dayMonthLabel}</p>
             </div>
             <PeriodNav
-              label={new Date(dayYear, dayMonth, 1).toLocaleString('uz-UZ', { month: 'short', year: '2-digit' })}
+              label={formatMonthYear(dayYear, dayMonth, lang, 'short')}
               onPrev={prevDayMonth}
               onNext={nextDayMonth}
               disableNext={isCurrentMonth}
@@ -423,7 +427,7 @@ export default function DashboardPage() {
                     cursor={{ fill: 'hsl(var(--muted))' }}
                     labelFormatter={(l) => `${dayYear}-${String(dayMonth+1).padStart(2,'0')}-${String(l).padStart(2,'0')}`}
                   />
-                  <Bar dataKey="checkIns" name="Tashriflar" radius={[4, 4, 0, 0]} maxBarSize={32}>
+                  <Bar dataKey="checkIns" name={t('dash.visits')} radius={[4, 4, 0, 0]} maxBarSize={32}>
                     {dayData.map((d, i) => {
                       const isCurrentDay = isCurrentMonth && (i + 1) === nowTashkent.getDate();
                       return <Cell key={i} fill={isCurrentDay ? '#3b82f6' : '#3b82f640'} />;
@@ -439,15 +443,15 @@ export default function DashboardPage() {
         <div className="rounded-xl border border-border bg-card p-5">
           <div className="flex items-center justify-between mb-5">
             <div>
-              <h2 className="font-semibold text-base">Soatlik Tashriflar</h2>
+              <h2 className="font-semibold text-base">{t('dash.hourlyTraffic')}</h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                {hourTargetDate.toLocaleDateString('uz-UZ', { day: 'numeric', month: 'long' })}
+                {formatCalendarDate(hourTargetDate, lang)}
               </p>
             </div>
             <div className="flex items-center gap-2">
               {peakHour && peakHour.entries > 0 && (
                 <span className="text-[11px] text-muted-foreground border border-border rounded-md px-2 py-1">
-                  Peak: <strong>{peakHour.hour}:00</strong>
+                  {t('dash.peak')} <strong>{peakHour.hour}:00</strong>
                 </span>
               )}
               <PeriodNav
@@ -471,7 +475,7 @@ export default function DashboardPage() {
                     cursor={{ fill: 'hsl(var(--muted))' }}
                     labelFormatter={(l) => `${l}:00 – ${l}:59`}
                   />
-                  <Bar dataKey="entries" name="Tashrif" radius={[4, 4, 0, 0]} maxBarSize={36}>
+                  <Bar dataKey="entries" name={t('dash.visits')} radius={[4, 4, 0, 0]} maxBarSize={36}>
                     {hourData.map((h, i) => (
                       <Cell key={i}
                         fill={peakHour && h.entries === peakHour.entries && h.entries > 0 ? '#22c55e' : '#22c55e30'} />
@@ -490,11 +494,11 @@ export default function DashboardPage() {
         {/* Pie */}
         <div className="rounded-xl border border-border bg-card p-5">
           <div className="mb-4">
-            <h2 className="font-semibold text-base">Holat Taqsimoti</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">Jami {stats.total} mijoz</p>
+            <h2 className="font-semibold text-base">{t('dash.statusDist')}</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">{t('dash.totalMembersCount', { count: stats.total })}</p>
           </div>
           {loading ? <Sk className="h-48 w-full" /> : stats.total === 0 ? (
-            <div className="h-48 flex items-center justify-center text-sm text-muted-foreground">Ma'lumot yo'q</div>
+            <div className="h-48 flex items-center justify-center text-sm text-muted-foreground">{t('general.noData')}</div>
           ) : (
             <div className="flex items-center gap-6">
               <div className="h-44 w-44 shrink-0">
@@ -534,13 +538,13 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between mb-4 shrink-0">
             <div>
               <h2 className="font-semibold text-base flex items-center gap-2">
-                <Calendar size={15} className="text-orange-500" /> 7 Kunda Tugaydiganlar
+                <Calendar size={15} className="text-orange-500" /> {t('dash.expiring7')}
               </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">Obunasi tugash arafasida</p>
+              <p className="text-xs text-muted-foreground mt-0.5">{t('dash.expiringSub')}</p>
             </div>
             {expiring.length > 0 && (
               <span className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-orange-200 bg-orange-50 text-orange-600 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-400">
-                {expiring.length} kishi
+                {t('dash.peopleCount', { count: expiring.length })}
               </span>
             )}
           </div>
@@ -550,7 +554,7 @@ export default function DashboardPage() {
             ) : expiring.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground py-8">
                 <CheckCircle size={24} className="opacity-30 text-emerald-500" />
-                <p className="text-sm">7 kun xavfsiz — hech kim tugamaydi</p>
+                <p className="text-sm">{t('dash.noExpiring7')}</p>
               </div>
             ) : expiring.map(e => {
               const today = e.daysLeft === 0, urgent = e.daysLeft <= 2;
@@ -568,7 +572,7 @@ export default function DashboardPage() {
                     ${today  ? 'border-red-200 text-red-600 bg-red-50 dark:border-red-800 dark:bg-red-950/40 dark:text-red-400'
                     : urgent ? 'border-orange-200 text-orange-600 bg-orange-50 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-400'
                     :          'border-border text-muted-foreground bg-muted/40'}`}>
-                    {today ? 'Bugun' : `${e.daysLeft} kun`}
+                    {today ? t('general.today') : t('general.day', { count: e.daysLeft })}
                   </span>
                 </Link>
               );
@@ -582,12 +586,12 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between mb-4 shrink-0">
           <div>
             <h2 className="font-semibold text-base flex items-center gap-2">
-              <Activity size={16} className="text-muted-foreground" /> So'nggi Tashriflar
+              <Activity size={16} className="text-muted-foreground" /> {t('dash.recentVisits')}
             </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">Turniketdan kim, qachon o'tgani</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{t('dash.recentSub')}</p>
           </div>
           <Link href="/history" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
-            Barcha loglar <ArrowRight size={11} />
+            {t('dash.allLogs')} <ArrowRight size={11} />
           </Link>
         </div>
         <div className="flex-1 overflow-y-auto space-y-0.5 -mr-1 pr-1">
@@ -595,18 +599,17 @@ export default function DashboardPage() {
             Array.from({ length: 6 }).map((_, i) => <Sk key={i} className="h-11 w-full" />)
           ) : liveEvts.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground py-10">
-              <Activity size={28} className="opacity-30" /><p className="text-sm">Hali hech qanday tashrif yo'q</p>
+              <Activity size={28} className="opacity-30" /><p className="text-sm">{t('dash.noVisits')}</p>
             </div>
           ) : liveEvts.map((ev, idx) => {
             const meta = EVENT_META[ev.event_type ?? ''] ?? EVENT_META['DENIED_UNKNOWN'];
             const Icon = meta.icon;
             const isNew = ev._id.startsWith('ws-');
-            const evDate = new Date(ev.timestamp);
             const todayCheck = isToday(ev.timestamp);
-            const timeStr = evDate.toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' });
+            const timeStr = formatTashkentDate(ev.timestamp, { hour: '2-digit', minute: '2-digit' }, lang);
             const dateStr = todayCheck
               ? timeStr
-              : evDate.toLocaleDateString('uz-UZ', { day: 'numeric', month: 'short' }) + ', ' + timeStr;
+              : formatTashkentDate(ev.timestamp, { day: 'numeric', month: 'short' }, lang) + ', ' + timeStr;
             return (
               <div key={ev._id} className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors ${isNew ? 'bg-primary/5 border border-primary/10' : idx === 0 ? 'bg-muted/50' : 'hover:bg-muted/30'}`}>
                 <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${meta.cls}`}>
@@ -615,14 +618,14 @@ export default function DashboardPage() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <p className="text-sm font-medium truncate leading-tight">
-                      {ev.member?.full_name || (ev.type === 'manual_open_alert' ? "Qo'lda ochildi" : "Noma'lum")}
+                      {ev.member?.full_name || (ev.type === 'manual_open_alert' ? t('dash.manualOpened') : t('general.unknown'))}
                     </p>
-                    {isNew && <span className="shrink-0 text-[9px] font-bold bg-primary text-primary-foreground rounded px-1 py-0.5 uppercase tracking-wide">Yangi</span>}
+                    {isNew && <span className="shrink-0 text-[9px] font-bold bg-primary text-primary-foreground rounded px-1 py-0.5 uppercase tracking-wide">{t('dash.new')}</span>}
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {ev.event_type === 'FACE_VERIFIED'
-                      ? (ev.direction === 'OUT' ? 'Chiqish' : 'Kirish')
-                      : meta.label}
+                      ? (ev.direction === 'OUT' ? t('dash.exit') : t('dash.entry'))
+                      : t(meta.labelKey)}
                   </p>
                 </div>
                 <span className="text-[11px] text-muted-foreground shrink-0 text-right" suppressHydrationWarning>

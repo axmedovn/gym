@@ -2,11 +2,11 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
-import { useLanguage } from '@/lib/i18n';
-import { Dumbbell, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { useLanguage, localizeApiError } from '@/lib/i18n';
+import { Dumbbell, Eye, EyeOff, Globe, Loader2 } from 'lucide-react';
 
 export default function LoginPage() {
-  const { t } = useLanguage();
+  const { t, lang, toggleLang } = useLanguage();
   const router   = useRouter();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -26,7 +26,7 @@ export default function LoginPage() {
       router.push('/');
     } catch (err: unknown) {
       const e = err as { response?: { data?: { detail?: string } } };
-      setError(e.response?.data?.detail || t('auth.error'));
+      setError(localizeApiError(e.response?.data?.detail, lang, t('auth.error')));
     } finally {
       setLoading(false);
     }
@@ -36,6 +36,16 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       {/* Subtle radial gradient background */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,hsl(var(--primary)/0.06)_0%,transparent_60%)] pointer-events-none" />
+
+      <button
+        type="button"
+        onClick={toggleLang}
+        title={t('lang.switch')}
+        className="absolute top-4 right-4 z-10 flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+      >
+        <Globe size={16} />
+        {lang}
+      </button>
 
       <div className="relative w-full max-w-sm">
         {/* Logo */}

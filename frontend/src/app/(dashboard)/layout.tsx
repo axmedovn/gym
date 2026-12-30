@@ -8,7 +8,7 @@ import {
   KeyRound, Loader2,
 } from 'lucide-react';
 import { Admin } from '@/lib/types';
-import { useLanguage } from '@/lib/i18n';
+import { useLanguage, localizeApiError } from '@/lib/i18n';
 import { api } from '@/lib/api';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -28,11 +28,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     { href: '/',            label: t('nav.dashboard'),   icon: LayoutDashboard },
     { href: '/live',        label: t('nav.live'),        icon: Tv2 },
     { href: '/members',     label: t('nav.members'),     icon: Users },
-    { href: '/history',     label: t('nav.history') || 'Tarix', icon: BookOpen },
+    { href: '/history',     label: t('nav.history'),     icon: BookOpen },
     { href: '/tariffs',     label: t('nav.tariffs'),     icon: Tag },
   ];
   if (admin?.role === 'OWNER') {
-    NAV.push({ href: '/profit', label: t('nav.profit') || 'Moliyaviy', icon: Wallet });
+    NAV.push({ href: '/profit', label: t('nav.profit'), icon: Wallet });
   }
 
   useEffect(() => {
@@ -69,15 +69,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     setPwError('');
     setPwSuccess('');
     if (pwForm.new_password.length < 8) {
-      setPwError("Yangi parol kamida 8 ta belgidan iborat bo'lishi kerak");
+      setPwError(t('layout.passwordMinError'));
       return;
     }
     if (pwForm.new_password !== pwForm.confirm) {
-      setPwError('Yangi parollar mos kelmadi');
+      setPwError(t('layout.passwordMismatch'));
       return;
     }
     if (pwForm.new_password === pwForm.current_password) {
-      setPwError('Yangi parol joriy paroldan farq qilishi kerak');
+      setPwError(t('layout.passwordSame'));
       return;
     }
     setPwLoading(true);
@@ -86,11 +86,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         current_password: pwForm.current_password,
         new_password: pwForm.new_password,
       });
-      setPwSuccess("Parol muvaffaqiyatli o'zgartirildi");
+      setPwSuccess(t('layout.passwordSuccess'));
       setPwForm({ current_password: '', new_password: '', confirm: '' });
     } catch (err: unknown) {
       const error = err as { response?: { data?: { detail?: string } } };
-      setPwError(error.response?.data?.detail || 'Xato yuz berdi');
+      setPwError(localizeApiError(error.response?.data?.detail, lang, t('layout.passwordError')));
     } finally {
       setPwLoading(false);
     }
@@ -147,7 +147,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{admin.full_name}</p>
-                <p className="text-xs text-muted-foreground">{admin.role === 'OWNER' ? 'Admin' : 'Resepshinist'}</p>
+                <p className="text-xs text-muted-foreground">{admin.role === 'OWNER' ? t('layout.roleOwner') : t('layout.roleReceptionist')}</p>
               </div>
             </div>
           )}
@@ -157,7 +157,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               text-muted-foreground hover:bg-accent hover:text-foreground
               transition-colors duration-150"
           >
-            <KeyRound size={15} /> Parolni o&apos;zgartirish
+            <KeyRound size={15} /> {t('layout.changePassword')}
           </button>
           <button
             onClick={logout}
@@ -236,7 +236,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-2">
                 <KeyRound size={18} className="text-primary" />
-                <h2 className="text-lg font-semibold">Parolni o&apos;zgartirish</h2>
+                <h2 className="text-lg font-semibold">{t('layout.changePassword')}</h2>
               </div>
               <button
                 type="button"
@@ -249,7 +249,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
             <form onSubmit={changePassword} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium" htmlFor="pw-current">Joriy parol</label>
+                <label className="text-sm font-medium" htmlFor="pw-current">{t('layout.currentPassword')}</label>
                 <input
                   id="pw-current"
                   type="password"
@@ -261,7 +261,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium" htmlFor="pw-new">Yangi parol</label>
+                <label className="text-sm font-medium" htmlFor="pw-new">{t('layout.newPassword')}</label>
                 <input
                   id="pw-new"
                   type="password"
@@ -272,10 +272,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   onChange={(e) => setPwForm((f) => ({ ...f, new_password: e.target.value }))}
                   className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30"
                 />
-                <p className="text-xs text-muted-foreground">Kamida 8 ta belgi</p>
+                <p className="text-xs text-muted-foreground">{t('layout.passwordHint')}</p>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium" htmlFor="pw-confirm">Yangi parolni tasdiqlang</label>
+                <label className="text-sm font-medium" htmlFor="pw-confirm">{t('layout.confirmPassword')}</label>
                 <input
                   id="pw-confirm"
                   type="password"
@@ -296,7 +296,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   onClick={() => setPwOpen(false)}
                   className="px-4 py-2 rounded-lg border border-border text-sm font-medium hover:bg-muted transition-colors"
                 >
-                  Yopish
+                  {t('general.close')}
                 </button>
                 <button
                   type="submit"
@@ -304,7 +304,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
                 >
                   {pwLoading && <Loader2 size={14} className="animate-spin" />}
-                  Saqlash
+                  {t('general.save')}
                 </button>
               </div>
             </form>

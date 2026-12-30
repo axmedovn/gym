@@ -2,8 +2,9 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { useLanguage } from '@/lib/i18n';
+import { useLanguage, localizeLogNote, type DictionaryKey } from '@/lib/i18n';
 import { AccessLog } from '@/lib/types';
+import { formatDate, formatTashkentDate } from '@/lib/utils';
 import { 
   BookOpen, Search, LogIn, LogOut, ShieldCheck, ShieldAlert, 
   CreditCard, Trash2, Snowflake, RotateCcw, Plus, User, Edit,
@@ -13,38 +14,38 @@ import {
 import { API_BASE_URL } from '@/lib/api';
 import { Portal } from '@/components/portal';
 
-const EVENT_CONFIG: Record<string, { label: string; icon: React.ReactNode; color: string; bg: string; category: string }> = {
-  FACE_VERIFIED:         { label: 'Yuz orqali kirdi',           icon: <LogIn size={16} />,       color: 'text-green-600',   bg: 'bg-green-100',   category: 'kirish' },
-  MANUAL_BUTTON:         { label: "Qo'lda ochildi",             icon: <ShieldCheck size={16} />, color: 'text-amber-600',   bg: 'bg-amber-100',   category: 'kirish' },
-  DENIED_EXPIRED:        { label: 'Kirish rad - muddat tugagan', icon: <ShieldAlert size={16} />, color: 'text-red-600',     bg: 'bg-red-100',     category: 'kirish' },
-  DENIED_UNKNOWN:        { label: "Kirish rad - noma'lum",      icon: <ShieldAlert size={16} />, color: 'text-red-600',     bg: 'bg-red-100',     category: 'kirish' },
-  SUBSCRIPTION_CREATED:  { label: "Obuna qo'shildi",            icon: <CreditCard size={16} />,  color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'obuna' },
-  SUBSCRIPTION_DELETED:  { label: "Obuna o'chirildi",           icon: <Trash2 size={16} />,      color: 'text-red-600',     bg: 'bg-red-100',     category: 'obuna' },
-  SUBSCRIPTION_UPDATED:  { label: "Obuna tahrirlandi",        icon: <Edit size={16} />,        color: 'text-orange-600',  bg: 'bg-orange-100',  category: 'obuna' },
-  SUBSCRIPTION_FROZEN:   { label: 'Obuna muzlatildi',           icon: <Snowflake size={16} />,   color: 'text-sky-600',     bg: 'bg-sky-100',     category: 'obuna' },
-  SUBSCRIPTION_UNFROZEN: { label: 'Muzlatish bekor',            icon: <RotateCcw size={16} />,   color: 'text-teal-600',    bg: 'bg-teal-100',    category: 'obuna' },
-  MANUAL_VISIT_ADD:      { label: "Tashrif qo'lda qo'shildi",   icon: <Plus size={16} />,        color: 'text-indigo-600',  bg: 'bg-indigo-100',  category: 'admin' },
-  MEMBER_CREATED:        { label: "Mijoz qo'shildi",            icon: <User size={16} />,        color: 'text-emerald-600', bg: 'bg-emerald-100', category: 'admin' },
-  MEMBER_UPDATED:        { label: "Ma'lumot tahrirlandi",       icon: <Edit size={16} />,        color: 'text-orange-600',  bg: 'bg-orange-100',  category: 'admin' },
-  MEMBER_DELETED:        { label: "Mijoz o'chirildi",           icon: <Trash2 size={16} />,      color: 'text-red-600',     bg: 'bg-red-100',     category: 'admin' },
-  TARIFF_CREATED:        { label: "Yangi tarif qo'shildi",      icon: <Tag size={16} />,         color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'admin' },
-  TARIFF_UPDATED:        { label: "Tarif tahrirlandi",          icon: <Edit size={16} />,        color: 'text-orange-600',  bg: 'bg-orange-100',  category: 'admin' },
-  MEMBER_BLOCKED:        { label: "Mijoz bloklandi",            icon: <ShieldAlert size={16} />, color: 'text-red-600',     bg: 'bg-red-100',     category: 'admin' },
-  MEMBER_UNBLOCKED:      { label: "Blok olib tashlandi",         icon: <ShieldCheck size={16} />, color: 'text-green-600',   bg: 'bg-green-100',   category: 'admin' },
-  TARIFF_DELETED:        { label: "Tarif o'chirildi",           icon: <Trash2 size={16} />,      color: 'text-red-600',     bg: 'bg-red-100',     category: 'admin' },
-  AUTO_CHECKOUT:         { label: 'Avtomatik chiqarildi',       icon: <LogOut size={16} />,      color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'kirish' },
-  MANUAL_CHECKOUT:       { label: "Qo'lda chiqarildi",          icon: <LogOut size={16} />,      color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'kirish' },
+const EVENT_CONFIG: Record<string, { labelKey: DictionaryKey; icon: React.ReactNode; color: string; bg: string; category: string }> = {
+  FACE_VERIFIED:         { labelKey: 'event.faceIn',       icon: <LogIn size={16} />,       color: 'text-green-600',   bg: 'bg-green-100',   category: 'kirish' },
+  MANUAL_BUTTON:         { labelKey: 'event.manualButton', icon: <ShieldCheck size={16} />, color: 'text-amber-600',   bg: 'bg-amber-100',   category: 'kirish' },
+  DENIED_EXPIRED:        { labelKey: 'event.deniedExpired', icon: <ShieldAlert size={16} />, color: 'text-red-600',    bg: 'bg-red-100',     category: 'kirish' },
+  DENIED_UNKNOWN:        { labelKey: 'event.deniedUnknown', icon: <ShieldAlert size={16} />, color: 'text-red-600',    bg: 'bg-red-100',     category: 'kirish' },
+  SUBSCRIPTION_CREATED:  { labelKey: 'event.subCreated',   icon: <CreditCard size={16} />,  color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'obuna' },
+  SUBSCRIPTION_DELETED:  { labelKey: 'event.subDeleted',   icon: <Trash2 size={16} />,      color: 'text-red-600',     bg: 'bg-red-100',     category: 'obuna' },
+  SUBSCRIPTION_UPDATED:  { labelKey: 'event.subUpdated',   icon: <Edit size={16} />,        color: 'text-orange-600',  bg: 'bg-orange-100',  category: 'obuna' },
+  SUBSCRIPTION_FROZEN:   { labelKey: 'event.subFrozen',    icon: <Snowflake size={16} />,   color: 'text-sky-600',     bg: 'bg-sky-100',     category: 'obuna' },
+  SUBSCRIPTION_UNFROZEN: { labelKey: 'event.subUnfrozen',  icon: <RotateCcw size={16} />,   color: 'text-teal-600',    bg: 'bg-teal-100',    category: 'obuna' },
+  MANUAL_VISIT_ADD:      { labelKey: 'event.visitAdded',   icon: <Plus size={16} />,        color: 'text-indigo-600',  bg: 'bg-indigo-100',  category: 'admin' },
+  MEMBER_CREATED:        { labelKey: 'event.memberCreated', icon: <User size={16} />,       color: 'text-emerald-600', bg: 'bg-emerald-100', category: 'admin' },
+  MEMBER_UPDATED:        { labelKey: 'event.memberUpdated', icon: <Edit size={16} />,       color: 'text-orange-600',  bg: 'bg-orange-100',  category: 'admin' },
+  MEMBER_DELETED:        { labelKey: 'event.memberDeleted', icon: <Trash2 size={16} />,     color: 'text-red-600',     bg: 'bg-red-100',     category: 'admin' },
+  TARIFF_CREATED:        { labelKey: 'event.tariffCreated', icon: <Tag size={16} />,        color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'admin' },
+  TARIFF_UPDATED:        { labelKey: 'event.tariffUpdated', icon: <Edit size={16} />,       color: 'text-orange-600',  bg: 'bg-orange-100',  category: 'admin' },
+  MEMBER_BLOCKED:        { labelKey: 'event.memberBlocked', icon: <ShieldAlert size={16} />, color: 'text-red-600',    bg: 'bg-red-100',     category: 'admin' },
+  MEMBER_UNBLOCKED:      { labelKey: 'event.memberUnblocked', icon: <ShieldCheck size={16} />, color: 'text-green-600', bg: 'bg-green-100',  category: 'admin' },
+  TARIFF_DELETED:        { labelKey: 'event.tariffDeleted', icon: <Trash2 size={16} />,      color: 'text-red-600',     bg: 'bg-red-100',     category: 'admin' },
+  AUTO_CHECKOUT:         { labelKey: 'event.autoCheckout', icon: <LogOut size={16} />,      color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'kirish' },
+  MANUAL_CHECKOUT:       { labelKey: 'event.manualCheckout', icon: <LogOut size={16} />,    color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'kirish' },
 };
 
-const CATEGORIES = [
-  { key: 'all',    label: 'Barchasi' },
-  { key: 'kirish', label: 'Kirish / Chiqish' },
-  { key: 'obuna',  label: 'Obunalar' },
-  { key: 'admin',  label: 'Admin amallari' },
+const CATEGORIES: { key: string; labelKey: DictionaryKey }[] = [
+  { key: 'all',    labelKey: 'journal.catAll' },
+  { key: 'kirish', labelKey: 'journal.catAccess' },
+  { key: 'obuna',  labelKey: 'journal.catSubs' },
+  { key: 'admin',  labelKey: 'journal.catAdmin' },
 ];
 
 export default function GlobalHistoryPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [logs, setLogs] = useState<AccessLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -79,7 +80,7 @@ export default function GlobalHistoryPage() {
     // Exits also use FACE_VERIFIED, so the label must follow the direction.
     if (et === 'FACE_VERIFIED' && direction === 'OUT') {
       return {
-        label: 'Yuz orqali chiqdi',
+        labelKey: 'event.faceOut' as DictionaryKey,
         icon: <LogOut size={16} />,
         color: 'text-blue-600',
         bg: 'bg-blue-100',
@@ -87,8 +88,14 @@ export default function GlobalHistoryPage() {
       };
     }
     return EVENT_CONFIG[et] ?? {
-      label: et, icon: <BookOpen size={16} />, color: 'text-gray-600', bg: 'bg-gray-100', category: 'other',
+      labelKey: null,
+      icon: <BookOpen size={16} />, color: 'text-gray-600', bg: 'bg-gray-100', category: 'other',
     };
+  };
+
+  const eventLabel = (et: string, direction?: string) => {
+    const cfg = getCfg(et, direction);
+    return cfg.labelKey ? t(cfg.labelKey) : et;
   };
 
   const filteredLogs = useMemo(() => {
@@ -97,28 +104,30 @@ export default function GlobalHistoryPage() {
       if (cat !== 'all' && cfg.category !== cat) return false;
       if (search) {
         const q = search.toLowerCase();
+        const note = localizeLogNote(log.note, lang);
         return (
           log.event_type.toLowerCase().includes(q) ||
-          cfg.label.toLowerCase().includes(q) ||
+          eventLabel(log.event_type, log.direction).toLowerCase().includes(q) ||
           (log.note?.toLowerCase().includes(q) ?? false) ||
+          note.toLowerCase().includes(q) ||
           (log.admin_name?.toLowerCase().includes(q) ?? false) ||
           (log.member_name?.toLowerCase().includes(q) ?? false)
         );
       }
       return true;
     });
-  }, [logs, cat, search]);
+  }, [logs, cat, search, lang, t]);
 
 
 
   const exportExcel = async () => {
-    let url = '/logs/export/excel?';
+    let url = `/logs/export/excel?lang=${lang}`;
     if (dateFrom) url += '&date_from=' + dateFrom + 'T00:00:00';
     if (dateTo) url += '&date_to=' + dateTo + 'T23:59:59.999999';
     const res = await api.get(url, { responseType: 'blob' });
     const blobUrl = URL.createObjectURL(res.data);
     const a = document.createElement('a');
-    a.href = blobUrl; a.download = 'tarix_hisoboti.xlsx'; a.click();
+    a.href = blobUrl; a.download = lang === 'en' ? 'history-report.xlsx' : 'tarix_hisoboti.xlsx'; a.click();
     URL.revokeObjectURL(blobUrl);
   };
 
@@ -128,25 +137,25 @@ export default function GlobalHistoryPage() {
       {/* TABS */}
       <div className="flex items-center gap-1 p-1 bg-muted rounded-xl w-fit">
         <Link href="/history" className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
-          <CalendarDays size={15} /> Oylik tarix
+          <CalendarDays size={15} /> {t('history.tabMonthly')}
         </Link>
         <span className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-card text-foreground shadow-sm">
-          <BookOpen size={15} /> Jurnal
+          <BookOpen size={15} /> {t('history.tabJournal')}
         </span>
       </div>
       
       {/* HEADER */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Tarix va Jurnallar</h1>
-          <p className="text-muted-foreground text-sm mt-1">Tizimdagi barcha harakatlar ro'yxati</p>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('journal.title')}</h1>
+          <p className="text-muted-foreground text-sm mt-1">{t('journal.subtitle')}</p>
         </div>
         <div className="flex items-center gap-3">
           <button onClick={exportExcel} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-background border border-border text-sm font-medium hover:bg-muted transition-colors">
-            <Download size={16} /> Excel yuklash
+            <Download size={16} /> {t('journal.export')}
           </button>
           <button onClick={fetchLogs} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors">
-            <RotateCcw size={16} className={loading ? "animate-spin" : ""} /> Yangilash
+            <RotateCcw size={16} className={loading ? "animate-spin" : ""} /> {t('general.refresh')}
           </button>
         </div>
       </div>
@@ -165,7 +174,7 @@ export default function GlobalHistoryPage() {
                   ? 'bg-foreground text-background border-foreground' 
                   : 'bg-background text-muted-foreground border-border hover:bg-muted'
                 }`}>
-                {c.label}
+                {t(c.labelKey)}
               </button>
             ))}
           </div>
@@ -182,7 +191,7 @@ export default function GlobalHistoryPage() {
             </div>
             <div className="flex items-center gap-2 bg-background border border-border rounded-lg px-3 py-1.5 w-full sm:w-64 focus-within:border-primary transition-colors">
               <Search size={16} className="text-muted-foreground" />
-              <input type="text" placeholder="Qidirish (ism, izoh, admin)..." value={search} onChange={e => setSearch(e.target.value)} className="bg-transparent outline-none w-full text-sm" />
+              <input type="text" placeholder={t('journal.searchPlaceholder')} value={search} onChange={e => setSearch(e.target.value)} className="bg-transparent outline-none w-full text-sm" />
             </div>
           </div>
         </div>
@@ -193,13 +202,13 @@ export default function GlobalHistoryPage() {
         {loading ? (
           <div className="py-24 flex flex-col items-center gap-3 text-muted-foreground">
             <Loader2 size={32} className="animate-spin text-primary" />
-            <p className="text-sm">Yuklanmoqda...</p>
+            <p className="text-sm">{t('general.loading')}</p>
           </div>
         ) : filteredLogs.length === 0 ? (
           <div className="py-24 flex flex-col items-center gap-3 text-muted-foreground">
             <Search size={40} className="opacity-20" />
-            <p className="font-medium text-foreground">Hech narsa topilmadi</p>
-            <p className="text-sm">Tanlangan filtrlar bo'yicha ma'lumot yo'q.</p>
+            <p className="font-medium text-foreground">{t('journal.notFound')}</p>
+            <p className="text-sm">{t('journal.notFoundSub')}</p>
           </div>
         ) : (
             <>
@@ -207,27 +216,25 @@ export default function GlobalHistoryPage() {
             <table className="w-full text-sm text-left">
               <thead className="text-xs text-muted-foreground bg-muted/50 uppercase border-b border-border">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Sana va Vaqt</th>
-                  <th className="px-4 py-3 font-medium">Hodisa turkum</th>
-                  <th className="px-4 py-3 font-medium">Mijoz</th>
-                  <th className="px-4 py-3 font-medium">Admin / Tizim</th>
-                  <th className="px-4 py-3 font-medium">Izoh</th>
-                  <th className="px-4 py-3 font-medium text-right">Rasm</th>
+                  <th className="px-4 py-3 font-medium">{t('journal.col.datetime')}</th>
+                  <th className="px-4 py-3 font-medium">{t('journal.col.event')}</th>
+                  <th className="px-4 py-3 font-medium">{t('journal.col.member')}</th>
+                  <th className="px-4 py-3 font-medium">{t('journal.col.admin')}</th>
+                  <th className="px-4 py-3 font-medium">{t('journal.col.note')}</th>
+                  <th className="px-4 py-3 font-medium text-right">{t('journal.col.snapshot')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {filteredLogs.slice(0, visibleCount).map((log) => {
                   const cfg = getCfg(log.event_type, log.direction);
-                  const dt = new Date(log.timestamp);
-                  const dtTashkent = (s: Intl.DateTimeFormatOptions) =>
-                    dt.toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent', ...s });
+                  const note = localizeLogNote(log.note, lang);
                   
                   return (
                     <tr key={log.id} className="hover:bg-muted/30 transition-colors">
                       {/* DATE */}
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="font-medium text-foreground">{dtTashkent({ day: '2-digit', month: '2-digit', year: 'numeric' })}</div>
-                        <div className="text-xs text-muted-foreground">{dtTashkent({ hour: '2-digit', minute: '2-digit' })}</div>
+                        <div className="font-medium text-foreground">{formatDate(log.timestamp, lang)}</div>
+                        <div className="text-xs text-muted-foreground">{formatTashkentDate(log.timestamp, { hour: '2-digit', minute: '2-digit' }, lang)}</div>
                       </td>
                       
                       {/* EVENT TYPE */}
@@ -236,7 +243,7 @@ export default function GlobalHistoryPage() {
                           <div className={`w-7 h-7 rounded flex items-center justify-center shrink-0 ${cfg.bg} ${cfg.color} dark:bg-card dark:border dark:border-border`}>
                             {cfg.icon}
                           </div>
-                          <span className="font-medium">{cfg.label}</span>
+                          <span className="font-medium">{eventLabel(log.event_type, log.direction)}</span>
                         </div>
                       </td>
 
@@ -247,14 +254,14 @@ export default function GlobalHistoryPage() {
 
                       {/* ADMIN */}
                       <td className="px-4 py-3 text-muted-foreground">
-                        {log.admin_name || <span className="italic">Tizim</span>}
+                        {log.admin_name || <span className="italic">{t('journal.system')}</span>}
                       </td>
 
                       {/* NOTE */}
                       <td className="px-4 py-3">
-                        {log.note ? (
+                        {note ? (
                           <span className="bg-secondary px-2 py-1 rounded text-xs text-foreground/80 break-words max-w-xs inline-block">
-                            {log.note}
+                            {note}
                           </span>
                         ) : (
                           <span className="text-muted-foreground">-</span>
@@ -267,9 +274,9 @@ export default function GlobalHistoryPage() {
                           <button 
                             onClick={() => setZoomUrl(`${API_BASE_URL}${log.snapshot_url}`)}
                             className="inline-flex items-center justify-center w-10 h-10 rounded border border-border hover:border-primary/50 overflow-hidden transition-colors"
-                            title="Rasmni ko'rish"
+                            title={t('journal.viewImage')}
                           >
-                            <img src={`${API_BASE_URL}${log.snapshot_url}`} alt="Face" className="w-full h-full object-cover" />
+                            <img src={`${API_BASE_URL}${log.snapshot_url}`} alt={t('journal.col.snapshot')} className="w-full h-full object-cover" />
                           </button>
                         ) : (
                           <div className="inline-flex items-center justify-center w-10 h-10 rounded border border-dashed border-border/50 text-muted-foreground bg-muted/20">
@@ -285,7 +292,7 @@ export default function GlobalHistoryPage() {
           </div>
           {visibleCount < filteredLogs.length && (
             <div className="p-4 border-t border-border flex justify-center">
-              <button onClick={() => setVisibleCount(v => v + 100)} className="px-6 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-lg text-sm font-medium transition-colors">Yana yuklash (Ko'proq ko'rsatish)</button>
+              <button onClick={() => setVisibleCount(v => v + 100)} className="px-6 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-lg text-sm font-medium transition-colors">{t('journal.loadMore')}</button>
             </div>
           )}
           </>
@@ -297,7 +304,7 @@ export default function GlobalHistoryPage() {
         <Portal>
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80" onClick={() => setZoomUrl(null)}>
             <div className="relative max-w-2xl w-full animate-in zoom-in-95 duration-200" onClick={e => e.stopPropagation()}>
-              <img src={zoomUrl} alt="Zoomed snapshot" className="w-full rounded-xl border border-white/10 shadow-2xl" />
+              <img src={zoomUrl} alt={t('journal.col.snapshot')} className="w-full rounded-xl border border-white/10 shadow-2xl" />
               <button onClick={() => setZoomUrl(null)} className="absolute -top-4 -right-4 w-10 h-10 rounded-full bg-destructive flex items-center justify-center text-white hover:bg-destructive/90 shadow-lg">
                 <XCircle size={24} />
               </button>

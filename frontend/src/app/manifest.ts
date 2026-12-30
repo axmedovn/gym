@@ -4,15 +4,15 @@ import type { MetadataRoute } from 'next';
 // Chrome install the dashboard as a standalone home-screen app (no APK build).
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Gym boshqaruvi',
+    name: 'Gym Management',
     short_name: 'Gym',
-    description: "Mijozlar va obunalarni boshqarish",
+    description: 'Manage members and subscriptions',
     start_url: '/',
     scope: '/',
     display: 'standalone',
     background_color: '#ffffff',
     theme_color: '#0f172a',
-    lang: 'uz',
+    lang: 'en',
     icons: [
       {
         src: '/icon.svg',

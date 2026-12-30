@@ -26,6 +26,14 @@ PAYMENT_METHOD_LABELS = {
     "OTHER": "Boshqa",
 }
 
+PAYMENT_METHOD_LABELS_EN = {
+    "CASH": "Cash",
+    "CARD": "Card / Terminal",
+    "CLICK": "Click",
+    "PAYME": "Payme",
+    "OTHER": "Other",
+}
+
 
 @router.get("/")
 async def get_profit_stats(
@@ -320,6 +328,7 @@ async def export_profit_excel(
     admin_id_filter: Optional[str] = Query(None, alias="admin_id"),
     payment_method: Optional[str] = Query(None),
     include_deleted: bool = Query(False),
+    lang: str = Query("uz"),
     admin_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -341,10 +350,11 @@ async def export_profit_excel(
     )
 
     transactions = [t for t in data["transactions"] if t.get("matches_filter", True)]
+    is_en = lang.lower() == "en"
 
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = "Moliyaviy Hisobot"
+    ws.title = "Financial Report" if is_en else "Moliyaviy Hisobot"
 
     # Styling constants
     header_fill = PatternFill(start_color="1F2937", end_color="1F2937", fill_type="solid")
@@ -363,19 +373,41 @@ async def export_profit_excel(
 
     # Title block
     ws.merge_cells("A1:L1")
-    ws["A1"] = "GYMSYSTEM — MOLIYAVIY HISOBOT VA TRANZAKSIYALAR"
+    ws["A1"] = (
+        "GYMSYSTEM — FINANCIAL REPORT AND TRANSACTIONS"
+        if is_en
+        else "GYMSYSTEM — MOLIYAVIY HISOBOT VA TRANZAKSIYALAR"
+    )
     ws["A1"].font = title_font
     ws["A1"].alignment = Alignment(vertical="center")
 
     now_str = datetime.now(UZ_TZ).strftime("%Y-%m-%d %H:%M")
-    filter_desc = f"Shakllantirildi: {now_str}"
-    if date_from or date_to:
-        filter_desc += f" | Davr: {date_from or 'Boshidan'} dan {date_to or 'Bugungacha'}"
+    if is_en:
+        filter_desc = f"Generated: {now_str}"
+        if date_from or date_to:
+            filter_desc += f" | Period: {date_from or 'Beginning'} to {date_to or 'Today'}"
+    else:
+        filter_desc = f"Shakllantirildi: {now_str}"
+        if date_from or date_to:
+            filter_desc += f" | Davr: {date_from or 'Boshidan'} dan {date_to or 'Bugungacha'}"
     ws.merge_cells("A2:L2")
     ws["A2"] = filter_desc
     ws["A2"].font = sub_font
 
     headers = [
+        "No.",
+        "Receipt #",
+        "Date & Time",
+        "Member Full Name",
+        "Phone",
+        "Tariff",
+        "Amount Paid (UZS)",
+        "Original Price (UZS)",
+        "Discount (%)",
+        "Payment Method",
+        "Received By (Cashier)",
+        "Status",
+    ] if is_en else [
         "№",
         "Kvitansiya #",
         "Sana va vaqt",
@@ -407,8 +439,12 @@ async def export_profit_excel(
         if not tx["is_deleted"]:
             total_sum += tx["price"]
 
-        pm_label = PAYMENT_METHOD_LABELS.get(tx["payment_method"], tx["payment_method"])
-        status_label = "Bekor qilingan" if tx["is_deleted"] else ("Faol" if tx["is_active"] else "Eski")
+        if is_en:
+            pm_label = PAYMENT_METHOD_LABELS_EN.get(tx["payment_method"], tx["payment_method"])
+            status_label = "Cancelled" if tx["is_deleted"] else ("Active" if tx["is_active"] else "Old")
+        else:
+            pm_label = PAYMENT_METHOD_LABELS.get(tx["payment_method"], tx["payment_method"])
+            status_label = "Bekor qilingan" if tx["is_deleted"] else ("Faol" if tx["is_active"] else "Eski")
 
         dt_str = tx["date"].replace("T", " ")[:16] if tx["date"] else ""
 
@@ -443,7 +479,7 @@ async def export_profit_excel(
     row_num += 1
     ws.row_dimensions[row_num].height = 24
     ws.merge_cells(start_row=row_num, start_column=1, end_row=row_num, end_column=6)
-    tot_label = ws.cell(row=row_num, column=1, value="JAMI DAROMAD:")
+    tot_label = ws.cell(row=row_num, column=1, value="TOTAL REVENUE:" if is_en else "JAMI DAROMAD:")
     tot_label.font = bold_font
     tot_label.alignment = Alignment(horizontal="right", vertical="center")
     tot_label.fill = total_fill
@@ -481,7 +517,8 @@ async def export_profit_excel(
     wb.save(buf)
     buf.seek(0)
 
-    filename = f"Moliyaviy_Hisobot_{datetime.now(UZ_TZ).strftime('%Y%m%d_%H%M')}.xlsx"
+    report_name = "Financial_Report" if is_en else "Moliyaviy_Hisobot"
+    filename = f"{report_name}_{datetime.now(UZ_TZ).strftime('%Y%m%d_%H%M')}.xlsx"
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
