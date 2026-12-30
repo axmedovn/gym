@@ -368,7 +368,6 @@ export default function DashboardPage() {
             <p className="text-xs text-muted-foreground mt-0.5">{t('dash.monthlyOverviewSub')}</p>
           </div>
           <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-violet-500 inline-block"/>{t('dash.visits')}</span>
             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-emerald-500 inline-block"/>{t('dash.newMembers')}</span>
           </div>
         </div>
@@ -383,7 +382,6 @@ export default function DashboardPage() {
                   tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
                 <Tooltip contentStyle={{ backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '10px', fontSize: 13 }}
                   cursor={{ fill: 'hsl(var(--muted))' }} />
-                <Bar dataKey="checkIns"  name={t('dash.visits')}     fill="#8b5cf6" radius={[3, 3, 0, 0]} maxBarSize={22} />
                 <Bar dataKey="newMembers" name={t('dash.newMembers')} fill="#22c55e" radius={[3, 3, 0, 0]} maxBarSize={22} />
               </BarChart>
             </ResponsiveContainer>
