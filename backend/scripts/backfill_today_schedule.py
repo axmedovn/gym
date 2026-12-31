@@ -1,12 +1,17 @@
-"""Rebuild today's simulated visits across the hours elapsed so far.
+"""Reconcile today's simulated visits with the deterministic full-day plan.
 
-The first live simulator wrote visits as the day progressed but its hourly
-draw produced a morning-heavy day and left the current evening nearly empty.
-This script takes every simulated visit planned for today (including the ones
-still waiting for their evening slot), assigns them across the hours that have
-already elapsed using the realistic morning/evening profile, and writes the
-complete schedule up to now.  Visits that would have ended in the future stay
-open (member is inside) and their OUT is written later by the live simulator.
+The daily simulator plans every attending member across the whole opening day
+with a morning peak and a stronger evening peak, then writes each visit when
+its planned time arrives.  If the schedule was backfilled too early (for
+example after fixing a past bug), visits planned for the evening already exist
+in the database and the evening hours look empty while the morning is crowded.
+
+This script syncs today's FACE_VERIFIED visits to ``build_daily_plan``:
+* entries whose planned time has already passed are written/updated (IN and,
+  when the session already ended, OUT);
+* entries still in the future are removed and their limited-visit count is
+  restored, so the live simulator writes them at their real time;
+* ``Member.is_inside``/``last_entry_at`` are updated accordingly.
 
 Dry-run by default; ``--apply`` takes a full backup first.
 """
@@ -14,11 +19,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import random
 import sys
 import uuid
-from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import select
@@ -26,20 +30,17 @@ from sqlalchemy.orm import selectinload
 
 from scripts.backup_database import collect_backup, load_database_env, write_backup
 
-SEED = 20261230
-
 
 def _print_hourly(title: str, entries: list[datetime]) -> None:
-    counts = defaultdict(int)
-    for entry in entries:
-        counts[entry.hour] += 1
+    counts = Counter(entry.hour for entry in entries)
     print(title)
     for hour in range(6, 22):
-        print(f"  {hour:02d}:00  {counts.get(hour, 0):2d}  {'#' * counts.get(hour, 0)}")
+        qty = counts.get(hour, 0)
+        print(f"  {hour:02d}:00  {qty:2d}  {'#' * qty}")
 
 
 async def main() -> int:
-    parser = argparse.ArgumentParser(description="Backfill today's hourly visit schedule")
+    parser = argparse.ArgumentParser(description="Reconcile today's visits with the full-day plan")
     parser.add_argument("--apply", action="store_true", help="Actually write to the database")
     parser.add_argument(
         "--backup-dir",
@@ -60,13 +61,7 @@ async def main() -> int:
     from app.models.log import AccessLog, Direction, EventType
     from app.models.member import Member
     from app.models.subscription import Subscription
-    from app.services.visit_simulator import (
-        DEVICE_ID,
-        HOUR_WEIGHTS,
-        _session_details,
-        allocate_hours,
-        build_daily_plan,
-    )
+    from app.services.visit_simulator import DEVICE_ID, build_daily_plan
 
     now_utc = datetime.now(timezone.utc)
     now_local = now_utc.astimezone(TASHKENT_TZ)
@@ -97,114 +92,103 @@ async def main() -> int:
                 AccessLog.timestamp < day_end,
             )
         )).scalars().all()
-        non_face = [log for log in today_logs if log.event_type != EventType.FACE_VERIFIED.value]
-        if non_face:
-            print(f"XATO: bugun FACE_VERIFIED bo'lmagan {len(non_face)} ta yozuv bor; to'xtatildi.")
+        bad_event = [log for log in today_logs if log.event_type != EventType.FACE_VERIFIED.value]
+        if bad_event:
+            print(f"XATO: bugun boshqa turdagi {len(bad_event)} ta yozuv bor; to'xtatildi.")
+            await engine.dispose()
+            return 1
+        bad_device = [log for log in today_logs if (log.device_id or "") != DEVICE_ID]
+        if bad_device:
+            print(f"XATO: bugun boshqa qurilmadan {len(bad_device)} ta yozuv bor; to'xtatildi.")
             await engine.dispose()
             return 1
 
         by_member: dict[str, list[AccessLog]] = defaultdict(list)
-        before_entries: list[datetime] = []
         for log in today_logs:
             by_member[log.member_id].append(log)
-            if log.direction == Direction.IN:
-                before_entries.append(ensure_utc(log.timestamp).astimezone(TASHKENT_TZ))
+
+        for member_id, logs in by_member.items():
+            directions = [log.direction for log in logs]
+            if len(logs) > 2 or directions.count(Direction.IN) > 1 or directions.count(Direction.OUT) > 1:
+                print(f"XATO: {member_id} bugungi yozuvlari mos emas ({len(logs)} ta).")
+                await engine.dispose()
+                return 1
+            if Direction.OUT in directions and Direction.IN not in directions:
+                print(f"XATO: {member_id} uchun kirishsiz chiqish yozuvi bor.")
+                await engine.dispose()
+                return 1
 
         plan = build_daily_plan(members, today)
-        attendees: list[dict] = []
-        for item in plan:
-            member = item["member"]
-            sub = item["sub"]
-            if member.id in by_member:
-                attendees.append(item)
-            elif sub.remaining_visits is None or sub.remaining_visits > 1:
-                attendees.append(item)
-
-        attendee_ids = {item["member"].id for item in attendees}
-        missing = set(by_member) - attendee_ids
-        if missing:
-            names = ", ".join(m.full_name for m in members if m.id in missing)
+        plan_by_member = {item["member"].id: item for item in plan}
+        if len(plan_by_member) != len(plan):
+            print("XATO: rejada bir mijoz ikki marta takrorlangan.")
+            await engine.dispose()
+            return 1
+        extra = set(by_member) - set(plan_by_member)
+        if extra:
+            names = ", ".join(m.full_name for m in members if m.id in extra)
             print(f"XATO: rejaga kirmagan bugungi tashriflar bor: {names}")
             await engine.dispose()
             return 1
-        if not attendees:
-            print("Bugun uchun rejalashtirilgan tashrif yo'q.")
-            await engine.dispose()
-            return 1
 
-        # Use the hours that have already elapsed.  If the current hour just
-        # started, keep it out so no entry timestamp is in the future.
-        end_hour = min(now_local.hour, 21)
-        hours = list(range(6, end_hour + 1))
-        if now_local.hour in hours and now_local.minute < 2:
-            hours.remove(now_local.hour)
-        weights = HOUR_WEIGHTS[:len(hours)]
-        slots = allocate_hours(len(attendees), hours, weights)
-        random.Random(f"{SEED}:backfill:{today.isoformat()}").shuffle(slots)
+        elapsed_entries: list[datetime] = []
+        future_items: list[dict] = []
+        inside_ids: set[str] = set()
+        added = 0
+        removed = 0
+        updated = 0
 
-        new_entries: list[datetime] = []
-        open_member_ids: set[str] = set()
-        new_visit_count = 0
-
-        for item, hour in zip(attendees, slots):
+        for item in sorted(plan, key=lambda x: x["entry"]):
             member: Member = item["member"]
             sub: Subscription = item["sub"]
-            minute, second, duration = _session_details(member.id, today)
-            if hour == now_local.hour:
-                minute = minute % max(1, now_local.minute)
-            entry = datetime(
-                today.year, today.month, today.day,
-                hour, minute, second,
-                tzinfo=TASHKENT_TZ,
-            )
-            if entry > now_local:
-                print(f"XATO: kelajakdagi kirish vaqti: {entry.isoformat()} {member.full_name}")
-                await engine.dispose()
-                return 1
-            exit_ = entry + timedelta(minutes=duration)
+            entry = item["entry"]
+            exit_ = item["exit"]
             entry_utc = entry.astimezone(timezone.utc)
             exit_utc = exit_.astimezone(timezone.utc)
-
-            existing = sorted(by_member.get(member.id, []), key=lambda x: ensure_utc(x.timestamp))
+            existing = by_member.get(member.id, [])
             in_logs = [log for log in existing if log.direction == Direction.IN]
             out_logs = [log for log in existing if log.direction == Direction.OUT]
-            if len(in_logs) > 1 or len(out_logs) > 1 or (existing and not in_logs):
-                print(f"XATO: {member.full_name} bugungi yozuvlari mos emas")
-                await engine.dispose()
-                return 1
 
-            if existing:
-                in_log = in_logs[0]
-                in_log.timestamp = entry_utc
-                in_log.device_id = DEVICE_ID
-                out_log = out_logs[0] if out_logs else None
-            else:
-                in_log = AccessLog(
+            if entry > now_local:
+                if existing:
+                    for log in existing:
+                        await db.delete(log)
+                    if sub.remaining_visits is not None:
+                        limit = sub.tariff.visit_limit if sub.tariff else None
+                        restored = sub.remaining_visits + 1
+                        sub.remaining_visits = min(limit, restored) if limit is not None else restored
+                    member.is_inside = False
+                    member.last_entry_at = None
+                    removed += 1
+                future_items.append(item)
+                continue
+
+            elapsed_entries.append(entry)
+            if not in_logs:
+                db.add(AccessLog(
                     id=str(uuid.uuid4()),
                     timestamp=entry_utc,
                     direction=Direction.IN,
                     device_id=DEVICE_ID,
                     event_type=EventType.FACE_VERIFIED.value,
                     member_id=member.id,
-                )
-                db.add(in_log)
-                out_log = None
+                ))
                 if sub.remaining_visits is not None:
                     sub.remaining_visits = max(0, sub.remaining_visits - 1)
-                new_visit_count += 1
-
-            new_entries.append(entry)
-            if exit_utc > now_utc:
-                # Still inside; the live simulator closes this later using the
-                # same deterministic session duration.
-                if out_log is not None:
-                    await db.delete(out_log)
-                member.is_inside = True
-                member.last_entry_at = entry_utc
-                open_member_ids.add(member.id)
+                added += 1
             else:
-                if out_log is not None:
-                    out_log.timestamp = exit_utc
+                in_log = in_logs[0]
+                if ensure_utc(in_log.timestamp) != entry_utc:
+                    in_log.timestamp = entry_utc
+                    updated += 1
+                in_log.device_id = DEVICE_ID
+
+            if exit_ <= now_local:
+                if out_logs:
+                    out_log = out_logs[0]
+                    if ensure_utc(out_log.timestamp) != exit_utc:
+                        out_log.timestamp = exit_utc
+                        updated += 1
                     out_log.device_id = DEVICE_ID
                 else:
                     db.add(AccessLog(
@@ -215,22 +199,36 @@ async def main() -> int:
                         event_type=EventType.FACE_VERIFIED.value,
                         member_id=member.id,
                     ))
+                    added += 1
                 member.is_inside = False
                 member.last_entry_at = None
+            else:
+                for out_log in out_logs:
+                    await db.delete(out_log)
+                member.is_inside = True
+                member.last_entry_at = entry_utc
+                inside_ids.add(member.id)
 
         for member in members:
-            if member.is_inside and member.id not in open_member_ids:
-                member.is_inside = False
-                member.last_entry_at = None
+            if member.id in inside_ids:
+                continue
+            if member.id in plan_by_member or member.id in by_member:
+                if member.is_inside:
+                    member.is_inside = False
+                    member.last_entry_at = None
 
-        _print_hourly("Eski soatlik taqsimot:", before_entries)
-        _print_hourly("Yangi soatlik taqsimot:", new_entries)
-        print(f"\nJami bugungi tashrif: {len(attendees)} ta (yangi qo'shildi: {new_visit_count}).")
-        print("Hozir zalda:", ", ".join(m.full_name for m in members if m.id in open_member_ids) or "yo'q")
+        _print_hourly("Hozirgi soatlik taqsimot (rejaga moslashtirilgan):", elapsed_entries)
+        print(f"\nHozirgacha rejalashtirilgan: {len(elapsed_entries)} ta tashrif "
+              f"(yangi qo'shildi: {added}, o'zgartirildi: {updated}).")
+        print(f"Kelajakka rejalashtirilgan: {len(future_items)} ta "
+              f"(olib tashlandi: {removed}).")
+        for item in future_items:
+            print(" ", item["entry"].strftime("%H:%M"), "-", item["exit"].strftime("%H:%M"), item["member"].full_name)
+        print("Hozir zalda:", ", ".join(m.full_name for m in members if m.id in inside_ids) or "yo'q")
 
         if args.apply:
             await db.commit()
-            print("\nBAJARILDI: bugungi tashriflar soatlik taqsimoti yangilandi.")
+            print("\nBAJARILDI: bugungi jadval to'liq kunlik rejaga moslashtirildi.")
         else:
             await db.rollback()
             print("\nDRY-RUN: o'zgarishlar rollback qilindi. Yozish uchun --apply qo'shing.")

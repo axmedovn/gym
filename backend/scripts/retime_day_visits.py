@@ -86,6 +86,7 @@ async def main() -> int:
     from app.core.database import AsyncSessionLocal, engine
     from app.core.time import TASHKENT_TZ, ensure_utc, local_day_bounds_utc
     from app.models.log import AccessLog, Direction, EventType
+    from app.models.member import Member
 
     day_start, day_end = local_day_bounds_utc(target_day)
     before_entries: list[datetime] = []
@@ -101,7 +102,9 @@ async def main() -> int:
     async with AsyncSessionLocal() as db:
         logs = (await db.execute(
             select(AccessLog)
-            .options(selectinload(AccessLog.member))
+            .options(
+                selectinload(AccessLog.member).selectinload(Member.subscriptions),
+            )
             .where(
                 AccessLog.timestamp >= day_start,
                 AccessLog.timestamp < day_end,
@@ -153,11 +156,8 @@ async def main() -> int:
                 await engine.dispose()
                 return 1
 
-        pairs.sort(key=lambda pair: pair[0].member_id)
-        slots = allocate_hours(len(pairs))
-        random.Random(f"{SEED}:retime-slots:{target_day.isoformat()}").shuffle(slots)
-
-        for (in_log, out_log), hour in zip(pairs, slots):
+        infos = []
+        for in_log, out_log in sorted(pairs, key=lambda pair: pair[0].member_id):
             member = in_log.member
             if member is None:
                 print(f"XATO: {in_log.member_id} mijozi topilmadi")
@@ -170,26 +170,66 @@ async def main() -> int:
                 print(f"XATO: {member.full_name} tashrif davomiyligi noto'g'ri: {duration}")
                 await engine.dispose()
                 return 1
-            created_local = ensure_utc(member.created_at).astimezone(TASHKENT_TZ)
+            member_created = ensure_utc(member.created_at).astimezone(TASHKENT_TZ)
+            earliest_options = []
+            for sub in member.subscriptions:
+                if sub.is_deleted:
+                    continue
+                if not (sub.start_date <= target_day <= sub.end_date):
+                    continue
+                sub_created = ensure_utc(sub.created_at).astimezone(TASHKENT_TZ)
+                earliest_options.append(max(member_created, sub_created) + timedelta(minutes=5))
+            if not earliest_options:
+                print(f"XATO: {member.full_name} uchun shu kunda amal qiluvchi obuna topilmadi; qo'lda ko'rib chiqing")
+                await engine.dispose()
+                return 1
             rng = random.Random(f"{SEED}:retime:{target_day.isoformat()}:{member.id}")
-            entry = datetime(
-                target_day.year, target_day.month, target_day.day,
-                hour, rng.randint(0, 59), rng.randint(0, 59),
-                tzinfo=TASHKENT_TZ,
-            )
-            if entry + duration <= created_local + timedelta(minutes=5):
-                print(f"XATO: {member.full_name} shu kuni keyin ro'yxatdan o'tgan; qo'lda ko'rib chiqing")
-                await engine.dispose()
-                return 1
-            if (entry + duration).astimezone(TASHKENT_TZ).date() != target_day:
-                print(f"XATO: {member.full_name} tashrifi keyingi kunga o'tdi")
-                await engine.dispose()
-                return 1
+            infos.append({
+                "in_log": in_log,
+                "out_log": out_log,
+                "member": member,
+                "old_entry": old_entry,
+                "duration": duration,
+                "earliest": min(earliest_options),
+                "minute": rng.randint(0, 59),
+                "second": rng.randint(0, 59),
+            })
 
-            before_entries.append(old_entry.astimezone(TASHKENT_TZ))
+        slots = allocate_hours(len(infos))
+        random.Random(f"{SEED}:retime-slots:{target_day.isoformat()}").shuffle(slots)
+        remaining_slots = list(slots)
+        # Members created/subscribed on the target day can only be scheduled
+        # after that moment, so assign the most constrained visits first.
+        infos.sort(key=lambda item: item["earliest"], reverse=True)
+        for info in infos:
+            member = info["member"]
+            duration = info["duration"]
+            candidates = []
+            for index, hour in enumerate(remaining_slots):
+                entry = datetime(
+                    target_day.year, target_day.month, target_day.day,
+                    hour, info["minute"], info["second"],
+                    tzinfo=TASHKENT_TZ,
+                )
+                if entry <= info["earliest"]:
+                    continue
+                if (entry + duration).astimezone(TASHKENT_TZ).date() != target_day:
+                    continue
+                candidates.append((index, entry))
+            if not candidates:
+                print(f"XATO: {member.full_name} uchun mos vaqt topilmadi; qo'lda ko'rib chiqing")
+                await engine.dispose()
+                return 1
+            choice_rng = random.Random(
+                f"{SEED}:retime-assign:{target_day.isoformat()}:{member.id}"
+            )
+            index, entry = candidates[choice_rng.randrange(len(candidates))]
+            remaining_slots.pop(index)
+
+            before_entries.append(info["old_entry"].astimezone(TASHKENT_TZ))
             after_entries.append(entry)
-            in_log.timestamp = entry.astimezone(timezone.utc)
-            out_log.timestamp = (entry + duration).astimezone(timezone.utc)
+            info["in_log"].timestamp = entry.astimezone(timezone.utc)
+            info["out_log"].timestamp = (entry + duration).astimezone(timezone.utc)
             changed += 1
 
         print(f"\n{target_day.isoformat()} kuni: {changed} ta tashrif qayta vaqtlandi (nusxa).")
