@@ -12,6 +12,7 @@ from app.models.member import Member, MemberStatus
 from app.models.log import AccessLog, Direction
 from app.services.hardware_sync_service import hardware_sync_service
 from app.services.subscription_service import refresh_member_access, extend_subscription_end
+from app.services.visit_simulator import simulate_today_visits
 from app.api.v1.websocket import manager as ws_manager
 
 logger = logging.getLogger(__name__)
@@ -221,10 +222,10 @@ async def run_daily_maintenance():
     cleanup_old_snapshots(retention_days=30)
 
 
-async def run_periodic_scheduler():
+async def run_periodic_scheduler(initial_maintenance_done: bool = False):
     """Main background loop."""
     logger.info("[SCHEDULER] Background scheduler started.")
-    last_daily_run = None
+    last_daily_run = today_local().isoformat() if initial_maintenance_done else None
     last_stale_check: datetime | None = None
     last_failed_retry: datetime | None = None
 
@@ -255,6 +256,14 @@ async def run_periodic_scheduler():
             if last_daily_run != today_str:
                 await run_daily_maintenance()
                 last_daily_run = today_str
+
+            # 5. Keep demo attendance alive in mock mode: insert any planned
+            # visits whose session time has already passed.
+            if settings.SIMULATE_VISITS:
+                try:
+                    await simulate_today_visits()
+                except Exception as sim_exc:
+                    logger.error(f"[SCHEDULER] Visit simulation error: {sim_exc}", exc_info=True)
 
         except asyncio.CancelledError:
             logger.info("[SCHEDULER] Task cancelled.")

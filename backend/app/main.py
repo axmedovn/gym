@@ -52,8 +52,23 @@ async def lifespan(app: FastAPI):
     await _seed_admin()
     await _seed_profit_pin()
 
-    from app.services.scheduler import run_periodic_scheduler
-    scheduler_task = asyncio.create_task(run_periodic_scheduler())
+    from app.services.scheduler import run_daily_maintenance, run_periodic_scheduler
+    from app.services.visit_simulator import simulate_today_visits
+
+    initial_maintenance_done = False
+    if settings.SIMULATE_VISITS:
+        # Run once before accepting requests so a cold start (Render free
+        # spins down when idle) already shows today's visits on the dashboard.
+        try:
+            await run_daily_maintenance()
+            initial_maintenance_done = True
+            await simulate_today_visits()
+        except Exception as exc:
+            logger.error("Visit simulation failed on startup: %s", exc, exc_info=True)
+
+    scheduler_task = asyncio.create_task(
+        run_periodic_scheduler(initial_maintenance_done=initial_maintenance_done)
+    )
     logger.info(
         "Gym system started. environment=%s mock_mode=%s",
         settings.ENVIRONMENT,

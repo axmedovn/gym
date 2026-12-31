@@ -28,6 +28,9 @@ services:
         sync: false
       - key: HIKVISION_MOCK_MODE
         value: "true"
+      # No physical turnstile in the demo: keep today's visits realistic.
+      - key: SIMULATE_VISITS
+        value: "true"
       # Same-origin deployment: no cross-origin requests, so CORS stays empty.
       - key: CORS_ORIGINS
         value: ""

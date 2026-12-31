@@ -68,6 +68,10 @@ class Settings(BaseSettings):
     # Optional shared secret. When set, the device webhook must send it in the
     # X-Webhook-Secret header (or ?secret= query parameter).
     HIKVISION_WEBHOOK_SECRET: str = ""
+    # Generate realistic attendance for the current day while no real
+    # turnstile is connected (production demo data).  Set to false once a
+    # physical terminal is wired up so real events are not mixed with simulated.
+    SIMULATE_VISITS: bool = True
 
     # Gym
     GYM_CAPACITY: int = 100
