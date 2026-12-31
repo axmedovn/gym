@@ -214,6 +214,9 @@ export default function DashboardPage() {
       }
     }
     if (ev.event_type === 'MANUAL_BUTTON') setStats(s => ({ ...s, todayManual: s.todayManual + 1, todayTotal: s.todayTotal + 1 }));
+    // A new access event also changes the hourly/daily chart aggregates, so
+    // mark the data as updated and let the activity effect refetch them.
+    setUpdated(new Date());
   }, []);
   const { connected } = useWebSocket(handleWs);
 
@@ -238,8 +241,23 @@ export default function DashboardPage() {
       .then(res => { if (!cancelled) setActivity(res.data); })
       .catch(() => { /* keep previous chart data on a transient failure */ });
     return () => { cancelled = true; };
-    // `updated` refreshes charts after the manual "Yangilash" button.
+    // `updated` refreshes charts after the manual "Yangilash" button, a live
+    // WebSocket event or the periodic fallback refresh below.
   }, [dayYear, dayMonth, hourTargetKey, updated]);
+
+  // Fallback refresh when the WebSocket cannot stay connected (mobile network
+  // switches, free-host wake-up). Updates KPIs and re-fetches chart buckets.
+  useEffect(() => {
+    const timer = window.setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const res = await api.get<{ stats: Stats }>('/dashboard/stats');
+        setStats(res.data.stats);
+        setUpdated(new Date());
+      } catch { /* keep previous values on transient failure */ }
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Monthly chart (last 12 months).
   const monthData = useMemo<MonthBucket[]>(() => (

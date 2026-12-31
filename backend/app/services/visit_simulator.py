@@ -5,34 +5,41 @@ Without a physical turnstile connected, every new day would show 0 visits on
 the dashboard and empty hourly charts.  When ``SIMULATE_VISITS`` is enabled,
 this service deterministically plans at most one visit per eligible member per
 Tashkent day (same weekday/evening patterns as the historical generator) and
-inserts the IN/OUT pair once the planned session is over.
+writes the IN event as soon as the member enters and the matching OUT event
+when the session ends.
+
+Writing the IN and OUT events at their real times (instead of inserting a
+finished pair later) is what makes the live dashboard, hourly chart and
+journal behave like a real turnstile: the current hour fills up while the gym
+is open, members who are inside stay open, and the exit appears later.
 
 Eligibility:
 * member is active (not deleted, expired, frozen or blocked);
-* a non-deleted active subscription covers today and is not in an active free;
+* a non-deleted active subscription covers today and is not in an active freeze;
 * limited-visit subscriptions keep at least one visit remaining so the member
   is not expired by the simulated visit;
 * the planned session starts after the member/subscription creation time.
 
 Because the plan for a given (date, member) is deterministic, repeated runs
-only add visits whose time has come and never duplicate existing ones.
+only add events whose time has come and never duplicate existing ones.
 """
 from __future__ import annotations
 
 import logging
 import random
 import uuid
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from app.api.v1.websocket import manager as ws_manager
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.time import TASHKENT_TZ, ensure_utc, local_day_bounds_utc
 from app.models.log import AccessLog, Direction, EventType
 from app.models.member import Member, MemberStatus
-from app.models.subscription import Freeze, FreezeStatus, Subscription
+from app.models.subscription import FreezeStatus, Subscription
 from app.models.tariff import TariffType
 
 logger = logging.getLogger(__name__)
@@ -69,6 +76,14 @@ def _base_probability(tariff) -> float:
     return 0.30
 
 
+def _chance(sub: Subscription, member: Member, day: date) -> float:
+    return (
+        _base_probability(sub.tariff)
+        * _member_factor(member.id)
+        * _day_weight(day)
+    )
+
+
 def _planned_session(
     member_id: str,
     day: date,
@@ -103,14 +118,21 @@ def _is_frozen(sub: Subscription, day: date) -> bool:
     return False
 
 
-def _usable_subscription(member: Member, day: date) -> Subscription | None:
+def _subscription_for_day(
+    member: Member,
+    day: date,
+    *,
+    require_active: bool,
+) -> Subscription | None:
     candidates = sorted(
         member.subscriptions,
         key=lambda s: (s.end_date, s.start_date),
         reverse=True,
     )
     for sub in candidates:
-        if sub.is_deleted or not sub.is_active or sub.tariff is None:
+        if sub.is_deleted or sub.tariff is None:
+            continue
+        if require_active and not sub.is_active:
             continue
         if not (sub.start_date <= day <= sub.end_date):
             continue
@@ -118,10 +140,45 @@ def _usable_subscription(member: Member, day: date) -> Subscription | None:
             continue
         # Keep at least one remaining visit so an active member is not
         # immediately expired by the simulated visit (matches history script).
-        if sub.remaining_visits is not None and sub.remaining_visits <= 1:
+        if require_active and sub.remaining_visits is not None and sub.remaining_visits <= 1:
             continue
         return sub
     return None
+
+
+def _make_log(
+    *,
+    timestamp: datetime,
+    direction: Direction,
+    member_id: str,
+) -> AccessLog:
+    return AccessLog(
+        id=str(uuid.uuid4()),
+        timestamp=timestamp.astimezone(timezone.utc),
+        direction=direction,
+        device_id=DEVICE_ID,
+        event_type=EventType.FACE_VERIFIED.value,
+        member_id=member_id,
+    )
+
+
+def _ws_event(log: AccessLog, member: Member, sub: Subscription | None) -> dict:
+    return {
+        "type": "access_event",
+        "event_type": log.event_type,
+        "direction": log.direction.value,
+        "timestamp": ensure_utc(log.timestamp).isoformat(),
+        "snapshot_url": None,
+        "member": {
+            "id": member.id,
+            "full_name": member.full_name,
+            "photo_url": member.photo_url,
+            "status": member.status.value,
+            "end_date": sub.end_date.isoformat() if sub else None,
+            "remaining_visits": sub.remaining_visits if sub else None,
+        },
+        "log_id": log.id,
+    }
 
 
 async def simulate_today_visits(
@@ -129,10 +186,11 @@ async def simulate_today_visits(
     *,
     dry_run: bool = False,
 ) -> tuple[int, list[dict]]:
-    """Insert due simulated visits for today's Tashkent date.
+    """Write due simulated visits for today's Tashkent date.
 
-    Returns ``(visits_inserted, details)``.  ``dry_run`` leaves the database
-    untouched (transaction rolled back) and only reports what would be added.
+    Returns ``(visits_added, details)`` where ``visits_added`` counts new IN
+    events.  ``dry_run`` leaves the database untouched (transaction rolled
+    back) and only reports what would be added.
     """
     if not settings.SIMULATE_VISITS and not dry_run:
         return 0, []
@@ -143,90 +201,166 @@ async def simulate_today_visits(
     day_start, day_end = local_day_bounds_utc(today)
 
     async with AsyncSessionLocal() as db:
-        visited = set((await db.execute(
-            select(AccessLog.member_id).where(
-                AccessLog.timestamp >= day_start,
-                AccessLog.timestamp < day_end,
-                AccessLog.event_type == EventType.FACE_VERIFIED.value,
-                AccessLog.direction == Direction.IN,
-            )
-        )).scalars().all())
-
-        members = (await db.execute(
+        all_members = (await db.execute(
             select(Member)
             .options(
                 selectinload(Member.subscriptions).selectinload(Subscription.tariff),
                 selectinload(Member.subscriptions).selectinload(Subscription.freezes),
             )
-            .where(
-                Member.is_deleted == False,  # noqa: E712
-                Member.status == MemberStatus.ACTIVE,
-            )
+            .where(Member.is_deleted == False)  # noqa: E712
             .order_by(Member.created_at, Member.id)
         )).scalars().all()
 
-        details: list[dict] = []
-        for member in members:
-            if member.id in visited:
+        changed = False
+        pending_out_count = 0
+        events_to_publish: list[tuple[datetime, dict]] = []
+
+        # 1) Close simulated visits left open by a previous run (for example
+        # when the free host slept across the planned exit time or midnight).
+        for member in all_members:
+            if not member.is_inside:
                 continue
-            sub = _usable_subscription(member, today)
-            if sub is None:
+            last_log = (await db.execute(
+                select(AccessLog)
+                .where(
+                    AccessLog.member_id == member.id,
+                    AccessLog.event_type == EventType.FACE_VERIFIED.value,
+                )
+                .order_by(AccessLog.timestamp.desc())
+                .limit(1)
+            )).scalar_one_or_none()
+            if not last_log or last_log.direction != Direction.IN:
+                member.is_inside = False
+                member.last_entry_at = None
+                changed = True
                 continue
-            chance = (
-                _base_probability(sub.tariff)
-                * _member_factor(member.id)
-                * _day_weight(today)
+
+            plan_day = _as_local(last_log.timestamp).date()
+            sub = _subscription_for_day(member, plan_day, require_active=False)
+            plan = (
+                _planned_session(member.id, plan_day, _chance(sub, member, plan_day))
+                if sub is not None else None
             )
-            plan = _planned_session(member.id, today, chance)
             if plan is None:
                 continue
             entry, exit_ = plan
-            if exit_ > now_local - timedelta(minutes=1):
+            entry_utc = entry.astimezone(timezone.utc)
+            # Only close entries this simulator created.  A real/manual open
+            # visit is left to the hardware occupancy logic.
+            if abs((entry_utc - ensure_utc(last_log.timestamp)).total_seconds()) > 2:
                 continue
+            exit_utc = exit_.astimezone(timezone.utc)
+            if exit_utc > now_utc:
+                continue
+
+            out_log = _make_log(
+                timestamp=exit_utc,
+                direction=Direction.OUT,
+                member_id=member.id,
+            )
+            db.add(out_log)
+            member.is_inside = False
+            member.last_entry_at = None
+            events_to_publish.append((exit_utc, _ws_event(out_log, member, sub)))
+            pending_out_count += 1
+            changed = True
+
+        # 2) Map today's existing access events so a member is never given a
+        # second visit (or a duplicate after a restart/cold start).
+        today_logs = (await db.execute(
+            select(AccessLog).where(
+                AccessLog.timestamp >= day_start,
+                AccessLog.timestamp < day_end,
+                AccessLog.event_type.in_([
+                    EventType.FACE_VERIFIED.value,
+                    "MANUAL_BUTTON",
+                ]),
+            )
+        )).scalars().all()
+        members_with_visit = {log.member_id for log in today_logs if log.member_id}
+
+        visits_added = 0
+        details: list[dict] = []
+        for member in all_members:
+            if member.status != MemberStatus.ACTIVE:
+                continue
+            if member.id in members_with_visit:
+                continue
+            sub = _subscription_for_day(member, today, require_active=True)
+            if sub is None:
+                continue
+            plan = _planned_session(member.id, today, _chance(sub, member, today))
+            if plan is None:
+                continue
+            entry, exit_ = plan
             created_local = max(
                 _as_local(member.created_at),
                 _as_local(sub.created_at),
             )
             if entry <= created_local + timedelta(minutes=5):
                 continue
+            if entry > now_local:
+                continue
 
-            db.add(AccessLog(
-                id=str(uuid.uuid4()),
-                timestamp=entry.astimezone(timezone.utc),
+            entry_utc = entry.astimezone(timezone.utc)
+            exit_utc = exit_.astimezone(timezone.utc)
+            in_log = _make_log(
+                timestamp=entry_utc,
                 direction=Direction.IN,
-                device_id=DEVICE_ID,
-                event_type=EventType.FACE_VERIFIED.value,
                 member_id=member.id,
-            ))
-            db.add(AccessLog(
-                id=str(uuid.uuid4()),
-                timestamp=exit_.astimezone(timezone.utc),
-                direction=Direction.OUT,
-                device_id=DEVICE_ID,
-                event_type=EventType.FACE_VERIFIED.value,
-                member_id=member.id,
-            ))
+            )
+            db.add(in_log)
+            member.is_inside = True
+            member.last_entry_at = entry_utc
             if sub.remaining_visits is not None:
                 sub.remaining_visits = max(0, sub.remaining_visits - 1)
+            events_to_publish.append((entry_utc, _ws_event(in_log, member, sub)))
+            visits_added += 1
+            changed = True
+
+            completed = False
+            if exit_utc <= now_utc:
+                # Cold start / catch-up: the session already ended while the
+                # host was asleep, so write the matching exit immediately.
+                out_log = _make_log(
+                    timestamp=exit_utc,
+                    direction=Direction.OUT,
+                    member_id=member.id,
+                )
+                db.add(out_log)
+                member.is_inside = False
+                member.last_entry_at = None
+                events_to_publish.append((exit_utc, _ws_event(out_log, member, sub)))
+                completed = True
+
             details.append({
                 "member_id": member.id,
                 "full_name": member.full_name,
                 "tariff": sub.tariff.name,
                 "entry": entry.isoformat(),
                 "exit": exit_.isoformat(),
+                "completed": completed,
             })
 
         if dry_run:
             await db.rollback()
-            return len(details), details
+            return visits_added, details
 
-        if not details:
+        if not changed:
             await db.rollback()
             return 0, []
 
         await db.commit()
+
+        events_to_publish.sort(key=lambda item: item[0])
+        for _, payload in events_to_publish:
+            try:
+                await ws_manager.broadcast(payload)
+            except Exception:
+                logger.warning("[VISIT-SIM] WebSocket broadcast failed", exc_info=True)
+
         logger.info(
-            "[VISIT-SIM] Added %s simulated visit(s) for %s",
-            len(details), today.isoformat(),
+            "[VISIT-SIM] %s: +%s visit(s), %s exit(s) closed for open sessions",
+            today.isoformat(), visits_added, pending_out_count,
         )
-        return len(details), details
+        return visits_added, details
