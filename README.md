@@ -9,6 +9,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech/)
 [![SQLite](https://img.shields.io/badge/SQLite-Dev-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
 
 **Uzbek / English interface · Mobile-first · Real-time · Ready for free hosting**
 
@@ -37,6 +38,7 @@
 13. [Helper Scripts](#13-helper-scripts)
 14. [Troubleshooting](#14-troubleshooting)
 15. [Security](#15-security)
+16. [License](#16-license)
 
 ---
 
@@ -876,3 +878,9 @@ cd backend
 - **Roles:** finance endpoints are restricted to the `OWNER` role at the API level as well; give staff the `RECEPTION` role.
 - **Login throttle:** repeated failed attempts are temporarily blocked with `429` and `Retry-After`.
 - **Backups:** back up the database regularly and do not leave backups in publicly accessible locations.
+
+---
+
+## 16. License
+
+This project is licensed under the [MIT License](LICENSE).
