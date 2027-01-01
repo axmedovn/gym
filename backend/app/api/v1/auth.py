@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from datetime import timedelta
@@ -12,6 +13,7 @@ from app.core.security import (
     login_throttle,
 )
 from app.models.admin import Admin, AdminRole
+from app.models.setting import AppSetting
 from app.schemas.admin import LoginRequest, TokenResponse, AdminResponse, AdminCreate
 import uuid
 
@@ -31,7 +33,8 @@ async def login(data: LoginRequest, request: Request, db: AsyncSession = Depends
             headers={"Retry-After": str(retry_after)},
         )
 
-    result = await db.execute(select(Admin).where(Admin.username == data.username.strip(), Admin.is_active == True))
+    username = data.username.strip()
+    result = await db.execute(select(Admin).where(Admin.username == username, Admin.is_active == True))
     admin = result.scalar_one_or_none()
     if not admin or not verify_password(data.password, admin.password_hash):
         login_throttle.record_failure(throttle_key)
@@ -57,12 +60,15 @@ async def register(
     caller = await db.get(Admin, admin_id)
     if not caller or caller.role != AdminRole.OWNER:
         raise HTTPException(status_code=403, detail="Only OWNER can create admins")
-    result = await db.execute(select(Admin).where(Admin.username == data.username))
+    username = data.username.strip()
+    if not username:
+        raise HTTPException(status_code=400, detail="Username cannot be empty")
+    result = await db.execute(select(Admin).where(Admin.username == username))
     if result.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Username already exists")
     admin = Admin(
         id=str(uuid.uuid4()),
-        username=data.username,
+        username=username,
         password_hash=hash_password(data.password),
         full_name=data.full_name,
         role=data.role,
@@ -75,12 +81,10 @@ async def register(
 @router.get("/me", response_model=AdminResponse)
 async def me(user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)):
     admin = await db.get(Admin, user_id)
-    if not admin:
-        raise HTTPException(status_code=404, detail="Admin not found")
+    if not admin or not admin.is_active:
+        raise HTTPException(status_code=401, detail="Admin account is inactive")
     return AdminResponse.model_validate(admin)
 
-
-from pydantic import BaseModel
 
 class ChangePasswordRequest(BaseModel):
     current_password: str
@@ -113,11 +117,8 @@ async def change_password(
 class PinRequest(BaseModel):
     pin: str
 
-class SetPinRequest(BaseModel):
-    pin: str
 
 async def _get_profit_pin_hash(db: AsyncSession) -> str:
-    from app.models.setting import AppSetting
     row = await db.get(AppSetting, "profit_pin_hash")
     return row.value if row else ""
 
@@ -136,7 +137,7 @@ async def verify_profit_pin(
 
 @router.post("/set-profit-pin")
 async def set_profit_pin(
-    data: SetPinRequest,
+    data: PinRequest,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -146,7 +147,6 @@ async def set_profit_pin(
         raise HTTPException(status_code=403, detail="Faqat Owner PIN o'zgartira oladi")
     if len(data.pin) < 1:
         raise HTTPException(status_code=400, detail="PIN bo'sh bo'lishi mumkin emas")
-    from app.models.setting import AppSetting
     existing = await db.get(AppSetting, "profit_pin_hash")
     new_hash = hash_password(data.pin)
     if existing:

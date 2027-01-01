@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.core.database import get_db
 from app.core.security import get_current_user_id
+from app.models.log import AccessLog, Direction
 from app.models.tariff import Tariff, TariffType
 from app.schemas.tariff import TariffCreate, TariffUpdate, TariffResponse
 from datetime import datetime, timezone
@@ -25,8 +26,7 @@ async def create_tariff(
 ):
     tariff = Tariff(id=str(uuid.uuid4()), **data.model_dump())
     db.add(tariff)
-    
-    from app.models.log import AccessLog, Direction
+
     log = AccessLog(
         id=str(uuid.uuid4()),
         timestamp=datetime.now(timezone.utc),
@@ -72,7 +72,6 @@ async def update_tariff(
             setattr(tariff, field, val)
             
     if changed:
-        from app.models.log import AccessLog, Direction
         log = AccessLog(
             id=str(uuid.uuid4()),
             timestamp=datetime.now(timezone.utc),
@@ -96,9 +95,10 @@ async def delete_tariff(
     tariff = await db.get(Tariff, tariff_id)
     if not tariff:
         raise HTTPException(status_code=404, detail="Tariff not found")
+    if not tariff.is_active:
+        return None
     tariff.is_active = False
-    
-    from app.models.log import AccessLog, Direction
+
     log = AccessLog(
         id=str(uuid.uuid4()),
         timestamp=datetime.now(timezone.utc),

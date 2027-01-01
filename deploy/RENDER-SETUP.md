@@ -1,171 +1,165 @@
-# Bepul hosting: Render + Neon (kartasiz)
+# Free Hosting: Render + Neon (No Card Required)
 
-Bu yo'lda **uchta bepul akkaunt** yetadi:
+This setup needs **three free accounts**:
 
-| Xizmat | Nima uchun | Cheklov |
+| Service | Purpose | Limit |
 |---|---|---|
-| **GitHub** | Kodni saqlash va Render'ga uzatish | bepul |
-| **Neon** | PostgreSQL baza | 1 GB, 100 CU-soat/oy |
-| **Render** | Sayt + API bitta servisda | 750 soat/oy, 512 MB |
+| **GitHub** | Store the code and deploy it to Render | free |
+| **Neon** | PostgreSQL database | 1 GB, 100 CU-hours/month |
+| **Render** | Site + API in a single service | 750 hours/month, 512 MB |
 
-Cloudinary, Netlify va alohida frontend server **kerak emas**: Next.js sayti statik fayl sifatida FastAPI ichida beriladi, rasmlar esa bazadagi `member_photos` jadvalida saqlanadi.
+Cloudinary, Netlify, and a separate frontend server are **not needed**: the Next.js site is served as static files from FastAPI, and photos are stored in the `member_photos` database table.
 
 ---
 
-## 1. Kodni GitHub'ga yuklash
+## 1. Push the Code to GitHub
 
-Birinchi commit allaqachon tayyorlangan, shuning uchun faqat GitHub'da **yangi bo'sh repository** yarating (Private bo'lsa ham bo'ladi), README qo'shmang. Keyin loyiha papkasida (`gym-antigravity`) PowerShell ochib, quyidagini bajaring:
+The first commit is already prepared, so you only need to create a **new empty repository** on GitHub (Private is fine) without adding a README. Then open PowerShell in the project folder (`gym-antigravity`) and run:
 
 ```powershell
-git remote add origin https://github.com/FOYDALANUVCHI/gym.git
+git remote add origin https://github.com/YOUR_USERNAME/gym.git
 git branch -M main
 git push -u origin main
 ```
 
-Parol so'rasa, GitHub'da **Settings → Developer settings → Personal access tokens** dan token yarating va parol o'rniga uni qo'ying. Eng osoni — **GitHub Desktop** dasturi.
+If you are asked for a password, create a token on GitHub under **Settings → Developer settings → Personal access tokens** and use it in place of the password. The easiest option is **GitHub Desktop**.
 
-> `.gitignore` bazani, rasmlarni va `.env` fayllarini avtomatik chiqarib tashlaydi. Maxfiy ma'lumot GitHub'ga tushmaydi.
-
----
-
-## 2. Neon — baza
-
-1. [neon.com](https://neon.com) → **Sign up** (GitHub bilan kirish eng tez).
-2. **Create project** → Region: **Frankfurt** (O'zbekistonga eng yaqin).
-3. Loyiha ochilgach **Connection string** ni nusxalang.
-
-Muhim: **Direct connection** qatorini oling, **Pooler** emas. Ko'rinishi:
-
-```
-postgresql://neondb_owner:PAROL@ep-cool-name-123456.eu-central-1.aws.neon.tech/neondb?sslmode=require
-```
-
-Bu qatorni vaqtincha saqlab turing — 3 va 4-qadamda kerak.
+> `.gitignore` automatically excludes the database, photos, and `.env` files. No secrets are pushed to GitHub.
 
 ---
 
-## 3. Render — sayt va API
+## 2. Neon — Database
+
+1. [neon.com](https://neon.com) → **Sign up** (signing in with GitHub is the fastest).
+2. **Create project** → Region: **Frankfurt** (closest to Uzbekistan).
+3. Once the project opens, copy the **Connection string**.
+
+Important: take the **Direct connection** line, not **Pooler**. It looks like this:
+
+```
+postgresql://neondb_owner:<PASSWORD>@ep-cool-name-123456.eu-central-1.aws.neon.tech/neondb?sslmode=require
+```
+
+Keep this line handy for now — you will need it in steps 3 and 4.
+
+---
+
+## 3. Render — Site and API
 
 1. [render.com](https://render.com) → **Sign up with GitHub**.
-2. **New → Blueprint** → repository'ni tanlang.
-3. Render `render.yaml` faylini o'qiydi va `DATABASE_URL` so'raydi — **Neon connection string**ni qo'ying.
-4. **Apply** → birinchi build 5–10 daqiqa davom etadi.
-5. Tayyor bo'lgach URL ochiladi: `https://gym-xxxx.onrender.com`
+2. **New → Blueprint** → select the repository.
+3. Render reads the `render.yaml` file and asks for `DATABASE_URL` — paste the **Neon connection string**.
+4. **Apply** → the first build takes 5–10 minutes.
+5. When it is ready, the URL opens: `https://gym-xxxx.onrender.com`
 
-`SECRET_KEY` Render tomonidan avtomatik generatsiya qilinadi.
+`SECRET_KEY` is generated automatically by Render.
 
-Ixtiyoriy: **Environment** bo'limida `INITIAL_ADMIN_PASSWORD` (kamida 8 belgi)
-va `INITIAL_PROFIT_PIN` (3–8 raqam) qo'yishingiz mumkin. Bo'sh qoldirsangiz,
-ilova kuchli tasodifiy qiymatlarni yaratib, ularni birinchi ishga tushish
-logida bir marta ko'rsatadi.
+Optional: in the **Environment** section you can set `INITIAL_ADMIN_PASSWORD` (at least 8 characters) and `INITIAL_PROFIT_PIN` (3–8 digits). If you leave them empty, the app generates strong random values and shows them once in the first-run logs.
 
 ---
 
-## 4. Mavjud ma'lumotlarni ko'chirish
+## 4. Migrating Existing Data
 
-Neon connection string'ini `backend\.env.neon` fayliga yozing (bu fayl `.gitignore` ichida, GitHub'ga tushmaydi):
+Write the Neon connection string to the `backend\.env.neon` file (this file is in `.gitignore` and is not pushed to GitHub):
 
 ```
-DATABASE_URL=postgresql://neondb_owner:PAROL@ep-...neon.tech/neondb?sslmode=require
+DATABASE_URL=postgresql://neondb_owner:<PASSWORD>@ep-...neon.tech/neondb?sslmode=require
 ```
 
-Keyin bu kompyuterda, `backend` papkasida:
+Then, on this computer, in the `backend` folder:
 
 ```powershell
 .venv\Scripts\python.exe -m scripts.migrate_sqlite_to_postgres
 ```
 
-Skript avval `DATABASE_URL` muhit o'zgaruvchisini, u bo'lmasa `backend\.env.neon` faylini o'qiydi. Parolni chatga yoki terminal tarixiga yozish shart emas.
+The script reads the `DATABASE_URL` environment variable first, and falls back to the `backend\.env.neon` file if it is not set. You do not need to paste the password into a chat or terminal history.
 
-Skript:
-- bazani Alembic bilan yaratadi,
-- 4 mijoz, tariflar, obunalar, loglarni ko'chiradi,
-- `static/photos` dagi rasmlarni bazaga joylaydi,
-- buzilgan bog'lanishli eski qatorlarni (masalan, `mem1` orphan obuna) o'tkazib yuboradi va nomini chiqaradi.
+The script:
+- creates the database schema with Alembic,
+- copies members, tariffs, subscriptions, and logs,
+- embeds the photos from `backend/static/photos` into the database,
+- skips old rows with broken relationships (for example, orphan subscriptions) and prints them.
 
-Agar sayt allaqachon bir marta ochilgan bo'lsa, bazada faqat birinchi ishga tushirishda yaratilgan admin va PIN yozuvi bo'ladi — skript ularni o'zi almashtiradi. Agar siz saytda yangi mijoz qo'shib ulgurgan bo'lsangiz, skript xavfsizlik uchun to'xtaydi. O'sha holatda `FORCE=1` faqat manzil bazasini **butunlay tozalab**, SQLite nusxasini yozishini unutmang.
+If the site has already been opened once, the database contains only the admin and PIN records created at first startup — the script replaces them automatically. If you have already managed to add a new member on the site, the script stops for safety. In that case, remember that `FORCE=1` **wipes the destination database completely** and writes the SQLite copy.
 
-Ma'lumot ko'chirilgach saytni yangilang — mijozlar va rasmlar joyida bo'lishi kerak.
-
----
-
-## 5. Birinchi kirish va xavfsizlik
-
-1. **Render → Logs** bo'limida birinchi ishga tushish yozuvlarini oching. U yerda
-   `Birinchi admin yaratildi: username=... password=...` va
-   `Moliyaviy bo'lim PIN'i yaratildi: ...` qatorlari bo'ladi — parol va PIN'ni
-   hoziroq saqlab oling (ular faqat bir marta ko'rsatiladi).
-   Agar Render Environment'da `INITIAL_ADMIN_PASSWORD` / `INITIAL_PROFIT_PIN`
-   bergan bo'lsangiz, logdagi o'rniga o'sha qiymatlarni ishlating.
-2. Saytga `admin` va shu parol bilan kiring.
-3. Chap pastdagi **kalit** belgisi orqali parolni, Moliya bo'limidagi **PIN**
-   tugmasi orqali PIN'ni almashtiring.
-
-> Ommaviy URL bo'lsa ham logdagi vaqtinchalik parol/PIN'ni hech kimga bermang
-> va birinchi kirishdan keyin ularni almashtiring.
+Once the data is migrated, refresh the site — members and photos should be in place.
 
 ---
 
-## 6. Telefonga o'rnatish (PWA)
+## 5. First Login and Security
 
-1. Telefonda Chrome'da saytni oching.
-2. Menyu (⋮) → **"Add to Home screen"** / **"Ilovaga qo'shish"**.
-3. Ekranda ikonka paydo bo'ladi, brauzer qatori ko'rinmaydi — APK kabi ishlaydi.
+1. Open the first-run logs in **Render → Logs**. Look for the lines
+   `Initial admin created: username=... password=... - ...` and
+   `Finance PIN created: ... - ...` — save the password and PIN
+   immediately (they are shown only once).
+   If you provided `INITIAL_ADMIN_PASSWORD` / `INITIAL_PROFIT_PIN` in the Render Environment, use those values instead of the ones generated in the logs.
+2. Log in to the site with `admin` and that password.
+3. Change the password via the **key** icon in the bottom-left corner, and the PIN via the **PIN** button in the Finance section.
 
-HTTPS bo'lgani uchun rasm yuklash va galereya ishlaydi. HTTP'da telefon webcam'i ishlamaydi — bu brauzer cheklovi.
-
----
-
-## 7. Uxlab qolmasligi uchun (ixtiyoriy)
-
-Render bepul servisi **15 daqiqa** harakatsizlikdan keyin uxlaydi. Birinchi ochilish 30–60 soniya sekin bo'ladi.
-
-Doim uyg'oq turishi uchun:
-
-1. [uptimerobot.com](https://uptimerobot.com) → bepul akkaunt.
-2. **Add New Monitor** → HTTP(s) → URL: `https://gym-xxxx.onrender.com/health` → interval **5 daqiqa**.
-
-Bu oyiga 744 soat sarflaydi, Render'ning 750 soatlik limitiga sig'adi.
+> Even though the URL is public, do not share the temporary password/PIN from the logs with anyone, and change them after the first login.
 
 ---
 
-## 8. Yangilash
+## 6. Installing on a Phone (PWA)
 
-Kod o'zgargach:
+1. Open the site in Chrome on your phone.
+2. Menu (⋮) → **"Add to Home screen"**.
+3. An icon appears on the home screen and the browser bar is hidden — it works like an app (APK).
+
+Because the site uses HTTPS, photo upload and the gallery work. Over HTTP the phone's webcam does not work — this is a browser restriction.
+
+---
+
+## 7. Keeping the Service Awake (Optional)
+
+Render's free service **sleeps after 15 minutes** of inactivity. The first load then takes 30–60 seconds.
+
+To keep it always awake:
+
+1. [uptimerobot.com](https://uptimerobot.com) → free account.
+2. **Add New Monitor** → HTTP(s) → URL: `https://gym-xxxx.onrender.com/health` → interval **5 minutes**.
+
+This uses 744 hours per month, which fits within Render's 750-hour limit.
+
+---
+
+## 8. Updating
+
+After the code changes:
 
 ```powershell
 git add .
-git commit -m "o'zgarish tavsifi"
+git commit -m "describe the change"
 git push
 ```
 
-Render avtomatik qayta build qiladi. Baza va rasmlar Neon'da bo'lgani uchun **hech narsa yo'qolmaydi**.
+Render rebuilds automatically. Because the database and photos live in Neon, **nothing is lost**.
 
 ---
 
-## 9. Cheklovlar va ehtiyot choralari
+## 9. Limits and Precautions
 
-- **512 MB RAM / 0.1 CPU** — kichik gym uchun yetarli, lekin bir vaqtda ko'p rasm yuklamang.
-- **750 soat/oy** — bitta servis 24/7 ishlashi uchun yetadi (oyiga 744 soat).
-- **Neon 5 GB egress/oy** — rasmlar brauzerda keshlanadi, shuning uchun amalda kam sarflanadi.
-- **Backup** — Neon avtomatik zaxira qiladi, lekin oyda bir marta `pg_dump` yoki Excel eksport qilib turing.
-- **Render free** — tijoriy foydalanishga ruxsat berilgan.
+- **512 MB RAM / 0.1 CPU** — enough for a small gym, but avoid uploading many photos at once.
+- **750 hours/month** — enough for one service running 24/7 (744 hours per month).
+- **Neon 5 GB egress/month** — photos are cached in the browser, so actual usage is low.
+- **Backup** — Neon backs up automatically, but run `pg_dump` or export to Excel once a month.
+- **Render free** — commercial use is allowed.
 
 ---
 
-## Nosozliklar
+## Troubleshooting
 
-| Belgi | Sabab / yechim |
+| Symptom | Cause / solution |
 |---|---|
-| Build `npm ci` da yiqildi | `frontend/package-lock.json` GitHub'da borligini tekshiring |
-| 502 / uzoq kutish | Servis uxlagan yoki build ketmoqda — 1 daqiqa kuting |
-| `relation "members" does not exist` | Migratsiya ishlamagan: Render logs'da Alembic xatosini ko'ring |
-| Rasm 404 | `member_photos` bo'sh — 4-qadamdagi skriptni qayta ishga tushiring yoki rasmni qayta yuklang |
-| Login ishlamayapti | `SECRET_KEY` o'zgargan bo'lsa, eski tokenlar kuchga kirmaydi — qayta kiring |
-| Neon "too many connections" | To'g'ri (pooler emas) connection string ishlatilganini tekshiring |
+| Build fails at `npm ci` | Check that `frontend/package-lock.json` is present on GitHub |
+| 502 / long wait | The service is asleep or a build is in progress — wait 1 minute |
+| `relation "members" does not exist` | Migrations did not run: check the Alembic error in the Render logs |
+| Photo 404 | `member_photos` is empty — re-run the script from step 4 or upload the photo again |
+| Login is not working | If `SECRET_KEY` changed, old tokens are no longer valid — log in again |
+| Neon "too many connections" | Check that the direct (not pooled) connection string is being used |
 
 ---
 
-## Nega Cloudinary kerak emas?
+## Why Is Cloudinary Not Needed?
 
-Rasmlar 150 KB gacha siqiladi va to'g'ridan-to'g'ri bazaga yoziladi. 100 mijoz ≈ 15 MB — Neon'ning 1 GB limitiga bemalol sig'adi. Brauzer ularni bir yil keshda saqlaydi (`Cache-Control: immutable`, rasm o'zgarsa URL'ga `?v=` qo'shiladi).
+Photos are compressed to at most 150 KB and stored directly in the database. 100 members ≈ 15 MB — comfortably within Neon's 1 GB limit. The browser caches them for one year (`Cache-Control: immutable`; when a photo changes, `?v=` is added to the URL).

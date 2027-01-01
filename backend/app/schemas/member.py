@@ -9,27 +9,27 @@ def _clean_phone(value: str) -> str:
     return normalize_phone(value)
 
 
-class MemberCreate(BaseModel):
-    full_name: str = Field(min_length=1, max_length=200)
-    phone: str
-    photo_url: Optional[str] = None
-    device_user_id: Optional[str] = None
-
-    @field_validator("phone")
-    @classmethod
-    def clean_phone(cls, value: str) -> str:
-        return _clean_phone(value)
-
-
 class MemberUpdate(BaseModel):
     full_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
     phone: Optional[str] = None
     photo_url: Optional[str] = None
 
+    @field_validator("full_name")
+    @classmethod
+    def clean_full_name(cls, value: Optional[str]) -> str:
+        if value is None:
+            raise ValueError("Full name cannot be null")
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Full name cannot be empty")
+        return cleaned
+
     @field_validator("phone")
     @classmethod
-    def clean_optional_phone(cls, value: Optional[str]) -> Optional[str]:
-        return _clean_phone(value) if value is not None else None
+    def clean_optional_phone(cls, value: Optional[str]) -> str:
+        if value is None:
+            raise ValueError("Phone cannot be null")
+        return _clean_phone(value)
 
 
 class MemberResponse(BaseModel):

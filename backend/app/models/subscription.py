@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, date, timezone
-from sqlalchemy import String, Integer, Boolean, Date, DateTime, Enum as SAEnum, ForeignKey, Numeric, Text
+from sqlalchemy import String, Integer, Boolean, Date, DateTime, Enum as SAEnum, ForeignKey, Numeric
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 import enum

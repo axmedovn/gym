@@ -257,8 +257,8 @@ async def run_periodic_scheduler(initial_maintenance_done: bool = False):
                 await run_daily_maintenance()
                 last_daily_run = today_str
 
-            # 5. Keep demo attendance alive in mock mode: insert any planned
-            # visits whose session time has already passed.
+            # 5. Keep simulated attendance alive in mock mode: insert any
+            # planned visits whose session time has already passed.
             if settings.SIMULATE_VISITS:
                 try:
                     await simulate_today_visits()

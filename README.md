@@ -160,7 +160,7 @@ gym-antigravity/
 │   │   │   └── telegram_service.py
 │   │   └── main.py
 │   ├── alembic/                  # migrations
-│   ├── scripts/                  # data and maintenance scripts
+│   ├── scripts/                  # database maintenance scripts
 │   ├── alembic.ini
 │   ├── requirements.txt
 │   └── .env.example
@@ -824,9 +824,9 @@ Because WAL mode is used, keep `gym.db`, `gym.db-wal`, and `gym.db-shm` together
 
 ---
 
-## 13. Helper Scripts
+## 13. Maintenance Scripts
 
-All scripts are run from the `backend` folder with the virtual environment. Most scripts default to **dry-run** mode and only modify the database with `--apply` (which takes a JSON backup first).
+Run the scripts from the `backend` folder with the virtual environment active:
 
 ```bat
 cd backend
@@ -835,15 +835,10 @@ cd backend
 
 | Script | Purpose |
 |--------|---------|
-| `generate_history` | Generates realistic member, subscription, and payment history (starting October 2026) |
-| `generate_visits` | Adds realistic IN/OUT visits matching subscriptions |
-| `retime_day_visits --date YYYY-MM-DD` | Redistributes one day's visits across opening hours |
-| `backfill_today_schedule` | Reconciles today's simulation plan with visits already in the database |
-| `assign_member_photos` | Downloads internet portraits for members without photos and stores them in `member_photos` |
 | `migrate_sqlite_to_postgres` | Copies the local SQLite database to PostgreSQL/Neon |
 | `backup_database` | Writes a backup of the entire database to a single JSON file |
 
-`migrate_sqlite_to_postgres` uses `backend/gym.db` as the source and `DATABASE_URL` or the gitignored `backend/.env.neon` file as the destination. See the docstrings at the top of each script for details.
+`migrate_sqlite_to_postgres` uses `backend/gym.db` as the source and `DATABASE_URL` or the gitignored `backend/.env.neon` file as the destination. `backup_database` writes to `backups/`, which is gitignored. See the docstring at the top of each script for details.
 
 ---
 

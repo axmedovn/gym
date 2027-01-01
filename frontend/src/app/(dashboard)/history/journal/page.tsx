@@ -3,39 +3,16 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useLanguage, localizeLogNote, type DictionaryKey } from '@/lib/i18n';
+import { EVENT_CONFIG } from '@/lib/log-events';
 import { AccessLog } from '@/lib/types';
 import { formatDate, formatTashkentDate } from '@/lib/utils';
-import { 
-  BookOpen, Search, LogIn, LogOut, ShieldCheck, ShieldAlert, 
-  CreditCard, Trash2, Snowflake, RotateCcw, Plus, User, Edit,
-  Loader2, Calendar as CalendarIcon, Download, XCircle, Image as ImageIcon, Tag,
+import {
+  BookOpen, Search, LogOut, RotateCcw, Loader2,
+  Calendar as CalendarIcon, Download, XCircle, Image as ImageIcon,
   CalendarDays,
 } from 'lucide-react';
 import { API_BASE_URL } from '@/lib/api';
 import { Portal } from '@/components/portal';
-
-const EVENT_CONFIG: Record<string, { labelKey: DictionaryKey; icon: React.ReactNode; color: string; bg: string; category: string }> = {
-  FACE_VERIFIED:         { labelKey: 'event.faceIn',       icon: <LogIn size={16} />,       color: 'text-green-600',   bg: 'bg-green-100',   category: 'kirish' },
-  MANUAL_BUTTON:         { labelKey: 'event.manualButton', icon: <ShieldCheck size={16} />, color: 'text-amber-600',   bg: 'bg-amber-100',   category: 'kirish' },
-  DENIED_EXPIRED:        { labelKey: 'event.deniedExpired', icon: <ShieldAlert size={16} />, color: 'text-red-600',    bg: 'bg-red-100',     category: 'kirish' },
-  DENIED_UNKNOWN:        { labelKey: 'event.deniedUnknown', icon: <ShieldAlert size={16} />, color: 'text-red-600',    bg: 'bg-red-100',     category: 'kirish' },
-  SUBSCRIPTION_CREATED:  { labelKey: 'event.subCreated',   icon: <CreditCard size={16} />,  color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'obuna' },
-  SUBSCRIPTION_DELETED:  { labelKey: 'event.subDeleted',   icon: <Trash2 size={16} />,      color: 'text-red-600',     bg: 'bg-red-100',     category: 'obuna' },
-  SUBSCRIPTION_UPDATED:  { labelKey: 'event.subUpdated',   icon: <Edit size={16} />,        color: 'text-orange-600',  bg: 'bg-orange-100',  category: 'obuna' },
-  SUBSCRIPTION_FROZEN:   { labelKey: 'event.subFrozen',    icon: <Snowflake size={16} />,   color: 'text-sky-600',     bg: 'bg-sky-100',     category: 'obuna' },
-  SUBSCRIPTION_UNFROZEN: { labelKey: 'event.subUnfrozen',  icon: <RotateCcw size={16} />,   color: 'text-teal-600',    bg: 'bg-teal-100',    category: 'obuna' },
-  MANUAL_VISIT_ADD:      { labelKey: 'event.visitAdded',   icon: <Plus size={16} />,        color: 'text-indigo-600',  bg: 'bg-indigo-100',  category: 'admin' },
-  MEMBER_CREATED:        { labelKey: 'event.memberCreated', icon: <User size={16} />,       color: 'text-emerald-600', bg: 'bg-emerald-100', category: 'admin' },
-  MEMBER_UPDATED:        { labelKey: 'event.memberUpdated', icon: <Edit size={16} />,       color: 'text-orange-600',  bg: 'bg-orange-100',  category: 'admin' },
-  MEMBER_DELETED:        { labelKey: 'event.memberDeleted', icon: <Trash2 size={16} />,     color: 'text-red-600',     bg: 'bg-red-100',     category: 'admin' },
-  TARIFF_CREATED:        { labelKey: 'event.tariffCreated', icon: <Tag size={16} />,        color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'admin' },
-  TARIFF_UPDATED:        { labelKey: 'event.tariffUpdated', icon: <Edit size={16} />,       color: 'text-orange-600',  bg: 'bg-orange-100',  category: 'admin' },
-  MEMBER_BLOCKED:        { labelKey: 'event.memberBlocked', icon: <ShieldAlert size={16} />, color: 'text-red-600',    bg: 'bg-red-100',     category: 'admin' },
-  MEMBER_UNBLOCKED:      { labelKey: 'event.memberUnblocked', icon: <ShieldCheck size={16} />, color: 'text-green-600', bg: 'bg-green-100',  category: 'admin' },
-  TARIFF_DELETED:        { labelKey: 'event.tariffDeleted', icon: <Trash2 size={16} />,      color: 'text-red-600',     bg: 'bg-red-100',     category: 'admin' },
-  AUTO_CHECKOUT:         { labelKey: 'event.autoCheckout', icon: <LogOut size={16} />,      color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'kirish' },
-  MANUAL_CHECKOUT:       { labelKey: 'event.manualCheckout', icon: <LogOut size={16} />,    color: 'text-blue-600',    bg: 'bg-blue-100',    category: 'kirish' },
-};
 
 const CATEGORIES: { key: string; labelKey: DictionaryKey }[] = [
   { key: 'all',    labelKey: 'journal.catAll' },
@@ -123,6 +100,7 @@ export default function GlobalHistoryPage() {
 
   const exportExcel = async () => {
     let url = `/logs/export/excel?lang=${lang}`;
+    if (cat !== 'all') url += `&category=${cat}`;
     if (dateFrom) url += '&date_from=' + dateFrom + 'T00:00:00';
     if (dateTo) url += '&date_to=' + dateTo + 'T23:59:59.999999';
     const res = await api.get(url, { responseType: 'blob' });

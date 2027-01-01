@@ -54,8 +54,8 @@ services:
     networks:
       - gymnet
 
-  # Ixtiyoriy himoya: Oracle A1 instansiyalarini "idle" deb reclaim qilmasligi
-  # uchun 512 MB xotirani ushlab turadi. Faqat kerak bo'lganda yoqiladi:
+  # Optional guard: holds 512 MB of memory so Oracle A1 instances are less
+  # likely to be reclaimed as "idle". Enable it only when needed:
   #   docker compose --env-file deploy/.env.production --profile keepalive up -d
   keepalive:
     image: python:3.12-alpine

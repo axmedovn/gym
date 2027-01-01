@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Gym bazasi va rasmlarini zaxiralaydi.
+# Back up the gym database and images.
 #
-# Qo'lda ishga tushirish:
+# Manual run:
 #   sudo /opt/gym/deploy/backup.sh
 #
-# Cron (har kuni 02:00):
+# Cron (every day at 02:00):
 #   sudo crontab -e
 #   0 2 * * * /opt/gym/deploy/backup.sh >> /var/log/gym-backup.log 2>&1
 set -euo pipefail
@@ -16,7 +16,7 @@ COMPOSE=(docker compose --env-file "$APP_DIR/deploy/.env.production" -f "$APP_DI
 mkdir -p "$BACKUP_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
-# SQLite'ni ilova ishlab turgan holda xavfsiz nusxalash.
+# Safely copy SQLite while the application is running.
 "${COMPOSE[@]}" exec -T -e STAMP="$STAMP" backend python - <<'PY'
 import os
 import sqlite3
@@ -30,10 +30,10 @@ src.close()
 print(f"/backups/gym-{stamp}.db")
 PY
 
-# Rasmlar (snapshotlar ham kiradi).
+# Images (including snapshots).
 tar -czf "$BACKUP_DIR/static-$STAMP.tar.gz" -C "$APP_DIR/data" static
 
-# 30 kundan eski mahalliy zaxiralarni tozalash.
+# Remove local backups older than 30 days.
 find "$BACKUP_DIR" -type f -mtime +30 -delete
 
-echo "[$(date -Is)] Backup tayyor: gym-$STAMP.db, static-$STAMP.tar.gz"
+echo "[$(date -Is)] Backup ready: gym-$STAMP.db, static-$STAMP.tar.gz"

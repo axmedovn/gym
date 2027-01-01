@@ -3,9 +3,10 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta
 from app.core.database import get_db
 from app.core.security import get_current_user_id
+from app.core.time import TASHKENT_TZ, ensure_utc
 from app.models.subscription import Subscription
 from app.models.admin import Admin, AdminRole
 from typing import Optional
@@ -14,9 +15,6 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
 router = APIRouter(prefix="/profit", tags=["profit"])
-
-# Uzbekistan timezone UTC+5
-UZ_TZ = timezone(timedelta(hours=5))
 
 PAYMENT_METHOD_LABELS = {
     "CASH": "Naqd pul",
@@ -51,7 +49,7 @@ async def get_profit_stats(
         raise HTTPException(status_code=403, detail="Faqat zal egasi (OWNER) moliyaviy hisobotni ko'ra oladi")
 
     # Timezone-aware date boundaries (Tashkent UTC+5)
-    now_local = datetime.now(UZ_TZ)
+    now_local = datetime.now(TASHKENT_TZ)
     today_start = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
     yesterday_start = today_start - timedelta(days=1)
     yesterday_end = today_start
@@ -71,13 +69,12 @@ async def get_profit_stats(
     result = await db.execute(query)
     all_subs = result.scalars().all()
 
-    # Clean up params if invoked as python call with Query objects
-    date_from_str = date_from if isinstance(date_from, str) else None
-    date_to_str = date_to if isinstance(date_to, str) else None
-    tariff_id_str = tariff_id if isinstance(tariff_id, str) else None
-    admin_id_filter_str = admin_id_filter if isinstance(admin_id_filter, str) else None
-    payment_method_str = payment_method if isinstance(payment_method, str) else None
-    include_deleted_bool = bool(include_deleted) if not hasattr(include_deleted, 'default') else False
+    date_from_str = date_from
+    date_to_str = date_to
+    tariff_id_str = tariff_id
+    admin_id_filter_str = admin_id_filter
+    payment_method_str = payment_method
+    include_deleted_bool = bool(include_deleted)
 
     # Parse date filter bounds if provided
     filter_start = None
@@ -85,7 +82,7 @@ async def get_profit_stats(
     if date_from_str:
         try:
             d = datetime.strptime(date_from_str, "%Y-%m-%d").date()
-            filter_start = datetime(d.year, d.month, d.day, 0, 0, 0, tzinfo=UZ_TZ)
+            filter_start = datetime(d.year, d.month, d.day, 0, 0, 0, tzinfo=TASHKENT_TZ)
         except ValueError:
             pass
     if date_to_str:
@@ -93,7 +90,7 @@ async def get_profit_stats(
             d = datetime.strptime(date_to_str, "%Y-%m-%d").date()
             # Use an exclusive next-day boundary so transactions at
             # 23:59:59.xxxxxx are still included (inclusive end date).
-            filter_end = datetime(d.year, d.month, d.day, tzinfo=UZ_TZ) + timedelta(days=1)
+            filter_end = datetime(d.year, d.month, d.day, tzinfo=TASHKENT_TZ) + timedelta(days=1)
         except ValueError:
             pass
 
@@ -142,16 +139,12 @@ async def get_profit_stats(
     filtered_period_revenue = 0.0
     filtered_period_count = 0
 
-    idx = len(all_subs)
     for sub in all_subs:
         if not sub.created_at or not sub.tariff:
             continue
 
         # Standardize created_at to local Tashkent time
-        created_at_utc = sub.created_at
-        if created_at_utc.tzinfo is None:
-            created_at_utc = created_at_utc.replace(tzinfo=timezone.utc)
-        created_at_local = created_at_utc.astimezone(UZ_TZ)
+        created_at_local = ensure_utc(sub.created_at).astimezone(TASHKENT_TZ)
 
         p_full = float(sub.tariff.price)
         discount = float(getattr(sub, "discount_percent", 0) or 0)
@@ -268,7 +261,6 @@ async def get_profit_stats(
             "matches_filter": matches_filter,
         }
         all_transactions.append(tx_item)
-        idx -= 1
 
     # Enrich breakdowns with percentages
     by_tariff_list = []
@@ -381,15 +373,31 @@ async def export_profit_excel(
     ws["A1"].font = title_font
     ws["A1"].alignment = Alignment(vertical="center")
 
-    now_str = datetime.now(UZ_TZ).strftime("%Y-%m-%d %H:%M")
+    now_str = datetime.now(TASHKENT_TZ).strftime("%Y-%m-%d %H:%M")
     if is_en:
         filter_desc = f"Generated: {now_str}"
         if date_from or date_to:
             filter_desc += f" | Period: {date_from or 'Beginning'} to {date_to or 'Today'}"
+        if tariff_id:
+            filter_desc += f" | Tariff: {tariff_id}"
+        if admin_id_filter:
+            filter_desc += f" | Admin: {admin_id_filter}"
+        if payment_method:
+            filter_desc += f" | Payment: {payment_method}"
+        if include_deleted:
+            filter_desc += " | Including cancelled"
     else:
         filter_desc = f"Shakllantirildi: {now_str}"
         if date_from or date_to:
             filter_desc += f" | Davr: {date_from or 'Boshidan'} dan {date_to or 'Bugungacha'}"
+        if tariff_id:
+            filter_desc += f" | Tarif: {tariff_id}"
+        if admin_id_filter:
+            filter_desc += f" | Admin: {admin_id_filter}"
+        if payment_method:
+            filter_desc += f" | To'lov: {payment_method}"
+        if include_deleted:
+            filter_desc += " | Bekor qilinganlar bilan"
     ws.merge_cells("A2:L2")
     ws["A2"] = filter_desc
     ws["A2"].font = sub_font
@@ -518,7 +526,7 @@ async def export_profit_excel(
     buf.seek(0)
 
     report_name = "Financial_Report" if is_en else "Moliyaviy_Hisobot"
-    filename = f"{report_name}_{datetime.now(UZ_TZ).strftime('%Y%m%d_%H%M')}.xlsx"
+    filename = f"{report_name}_{datetime.now(TASHKENT_TZ).strftime('%Y%m%d_%H%M')}.xlsx"
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

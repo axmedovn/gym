@@ -28,6 +28,13 @@ class TariffUpdate(BaseModel):
     visit_limit: Optional[int] = Field(default=None, gt=0, le=100000)
     duration_days: Optional[int] = Field(default=None, gt=0, le=3650)
 
+    @model_validator(mode="after")
+    def reject_null_required_fields(self) -> "TariffUpdate":
+        for field in ("name", "price", "is_active", "duration_days"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
+
 
 class TariffResponse(BaseModel):
     id: str

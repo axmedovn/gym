@@ -13,23 +13,23 @@ set "VENV=.venv"
 REM Already running? Then do nothing.
 powershell -NoProfile -ExecutionPolicy Bypass -Command "try { if ((Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8000/health' -TimeoutSec 5).StatusCode -eq 200) { exit 0 } } catch {}; exit 1" >nul 2>&1
 if not errorlevel 1 (
-    echo [INFO] Backend allaqachon ishlayapti: http://localhost:8000
-    echo [INFO] API Docs: http://localhost:8000/docs
+    echo [INFO] Backend is already running: http://localhost:8000
+    echo [INFO] API docs: http://localhost:8000/docs
     exit /b 0
 )
 
 REM Create the virtual environment only when it is missing.
 if not exist "%VENV%\Scripts\python.exe" (
-    echo [SETUP] Virtual environment yaratilmoqda...
+    echo [SETUP] Creating virtual environment...
     where python >nul 2>&1
     if errorlevel 1 (
-        echo [ERROR] Python topilmadi. Python 3.10+ o'rnating: https://python.org
+        echo [ERROR] Python not found. Install Python 3.11+: https://python.org
         pause
         exit /b 1
     )
     python -m venv "%VENV%"
     if errorlevel 1 (
-        echo [ERROR] Virtual environment yaratishda xatolik.
+        echo [ERROR] Failed to create the virtual environment.
         pause
         exit /b 1
     )
@@ -39,10 +39,10 @@ if not exist "%VENV%\Scripts\python.exe" (
 REM Install dependencies only when they are missing or broken.
 "%VENV%\Scripts\python.exe" -c "import fastapi, uvicorn, sqlalchemy, alembic, openpyxl" >nul 2>&1
 if errorlevel 1 (
-    echo [SETUP] Kutubxonalar o'rnatilmoqda...
+    echo [SETUP] Installing dependencies...
     "%VENV%\Scripts\python.exe" -m pip install -r requirements.txt --prefer-binary --quiet --no-warn-script-location
     if errorlevel 1 (
-        echo [ERROR] Kutubxonalarni o'rnatishda xatolik yuz berdi.
+        echo [ERROR] Failed to install dependencies.
         pause
         exit /b 1
     )
@@ -51,10 +51,10 @@ if errorlevel 1 (
 REM Copy .env when it does not exist yet.
 if not exist ".env" (
     if exist ".env.example" (
-        echo [SETUP] .env yaratilmoqda...
+        echo [SETUP] Creating .env...
         copy .env.example .env >nul
     ) else (
-        echo [ERROR] backend\.env topilmadi.
+        echo [ERROR] backend\.env not found.
         pause
         exit /b 1
     )
@@ -67,27 +67,27 @@ goto :start
 
 :port_busy
 echo.
-echo [WARN] 8000-port band, lekin backend javob bermayapti.
-choice /C YN /N /M "Portdagi eski jarayon to'xtatilsinmi? [Y/N]: "
+echo [WARN] Port 8000 is in use, but the backend is not responding.
+choice /C YN /N /M "Stop the old process using the port? [Y/N]: "
 if errorlevel 2 goto :abort
 powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 timeout /t 2 /nobreak >nul
 goto :start
 
 :abort
-echo [INFO] Ishga tushirish bekor qilindi.
+echo [INFO] Startup cancelled.
 pause
 exit /b 1
 
 :start
 echo.
-echo [START] FastAPI serveri ishga tushirilmoqda: http://localhost:8000
-echo [INFO]  API Docs:   http://localhost:8000/docs
-echo [INFO]  Kirish:     admin / parol (.env yoki backend logi)
-echo [INFO]  Moliya PIN: PIN (.env yoki backend logi)
+echo [START] Starting FastAPI server: http://localhost:8000
+echo [INFO]  API docs:    http://localhost:8000/docs
+echo [INFO]  Login:       admin / password (from .env or backend logs)
+echo [INFO]  Finance PIN: PIN (from .env or backend logs)
 echo.
 set PYTHONPATH=.
 "%VENV%\Scripts\python.exe" -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 echo.
-echo [ERROR] Backend to'xtadi. Yuqoridagi xabarni tekshiring.
+echo [ERROR] Backend stopped. Check the message above.
 pause

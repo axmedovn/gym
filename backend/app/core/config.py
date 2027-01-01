@@ -69,14 +69,14 @@ class Settings(BaseSettings):
     HIKVISION_HOST: str = "192.168.1.64"
     HIKVISION_PORT: int = 80
     HIKVISION_USERNAME: str = "admin"
-    HIKVISION_PASSWORD: str = "Admin12345"
+    HIKVISION_PASSWORD: str = ""
     HIKVISION_MOCK_MODE: bool = True
     # Optional shared secret. When set, the device webhook must send it in the
     # X-Webhook-Secret header (or ?secret= query parameter).
     HIKVISION_WEBHOOK_SECRET: str = ""
     # Generate realistic attendance for the current day while no real
-    # turnstile is connected (production demo data).  Set to false once a
-    # physical terminal is wired up so real events are not mixed with simulated.
+    # turnstile is connected. Set to false once a physical terminal is wired
+    # up so real events are not mixed with simulated ones.
     SIMULATE_VISITS: bool = True
 
     # Gym

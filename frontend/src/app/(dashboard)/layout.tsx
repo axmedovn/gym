@@ -41,6 +41,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (!token) { router.push('/login'); return; }
     if (stored) setAdmin(JSON.parse(stored));
     setDark(theme === 'dark');
+    document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [router]);
 
   const toggleTheme = () => {

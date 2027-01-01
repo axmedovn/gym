@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useLanguage, localizeLogNote, localizeApiError, type DictionaryKey } from '@/lib/i18n';
+import { EVENT_CONFIG } from '@/lib/log-events';
 import { Member, Subscription, Tariff, AccessLog } from '@/lib/types';
 import {
   ArrowLeft, Loader2, User, Snowflake, Plus, Edit, Trash2,
@@ -17,27 +18,6 @@ import {
 import { API_BASE_URL } from '@/lib/api';
 import { Portal } from '@/components/portal';
 import { WebcamCapture } from '@/components/webcam-capture';
-
-// ─── Event config map ───────────────────────────────────────────────
-const EVENT_CONFIG: Record<string, { labelKey: DictionaryKey; icon: React.ReactNode; color: string; bg: string; category: string }> = {
-  FACE_VERIFIED:         { labelKey: 'event.faceIn',        icon: <LogIn size={15} />,       color: 'text-green-600',   bg: 'bg-green-500/12',   category: 'kirish' },
-  MANUAL_BUTTON:         { labelKey: 'event.manualButton',  icon: <ShieldCheck size={15} />,  color: 'text-amber-600',   bg: 'bg-amber-500/12',   category: 'kirish' },
-  DENIED_EXPIRED:        { labelKey: 'event.deniedExpired', icon: <ShieldAlert size={15} />, color: 'text-red-600',     bg: 'bg-red-500/12',     category: 'kirish' },
-  DENIED_UNKNOWN:        { labelKey: 'event.deniedUnknown', icon: <ShieldAlert size={15} />, color: 'text-red-600',     bg: 'bg-red-500/12',     category: 'kirish' },
-  SUBSCRIPTION_CREATED:  { labelKey: 'event.subCreated',    icon: <CreditCard size={15} />,  color: 'text-blue-600',    bg: 'bg-blue-500/12',    category: 'obuna' },
-  SUBSCRIPTION_DELETED:  { labelKey: 'event.subDeleted',    icon: <Trash2 size={15} />,      color: 'text-rose-600',    bg: 'bg-rose-500/12',    category: 'obuna' },
-  SUBSCRIPTION_UPDATED:  { labelKey: 'event.subUpdated',    icon: <Edit size={15} />,        color: 'text-orange-600',  bg: 'bg-orange-500/12',  category: 'obuna' },
-  SUBSCRIPTION_FROZEN:   { labelKey: 'event.subFrozen',     icon: <Snowflake size={15} />,   color: 'text-sky-600',     bg: 'bg-sky-500/12',     category: 'obuna' },
-  SUBSCRIPTION_UNFROZEN: { labelKey: 'event.subUnfrozen',   icon: <RotateCcw size={15} />,   color: 'text-teal-600',    bg: 'bg-teal-500/12',    category: 'obuna' },
-  MANUAL_VISIT_ADD:      { labelKey: 'event.visitAdded',    icon: <Plus size={15} />,        color: 'text-violet-600',  bg: 'bg-violet-500/12',  category: 'admin' },
-  MEMBER_CREATED:        { labelKey: 'event.memberCreated', icon: <User size={15} />,        color: 'text-emerald-600', bg: 'bg-emerald-500/12', category: 'admin' },
-  MEMBER_UPDATED:        { labelKey: 'event.memberUpdated', icon: <Edit size={15} />,        color: 'text-orange-600',  bg: 'bg-orange-500/12',  category: 'admin' },
-  MEMBER_BLOCKED:        { labelKey: 'event.memberBlocked', icon: <ShieldAlert size={15} />, color: 'text-red-600',     bg: 'bg-red-500/12',     category: 'admin' },
-  MEMBER_UNBLOCKED:      { labelKey: 'event.memberUnblocked', icon: <ShieldCheck size={15} />, color: 'text-green-600', bg: 'bg-green-500/12',   category: 'admin' },
-  MEMBER_DELETED:        { labelKey: 'event.memberDeleted', icon: <Trash2 size={15} />,      color: 'text-red-700',     bg: 'bg-red-700/12',     category: 'admin' },
-  AUTO_CHECKOUT:         { labelKey: 'event.autoCheckout',  icon: <LogOut size={15} />,      color: 'text-blue-600',    bg: 'bg-blue-500/12',    category: 'kirish' },
-  MANUAL_CHECKOUT:       { labelKey: 'event.manualCheckout', icon: <LogOut size={15} />,     color: 'text-blue-600',    bg: 'bg-blue-500/12',    category: 'kirish' },
-};
 
 const CATEGORIES: { key: string; labelKey: DictionaryKey }[] = [
   { key: 'all',    labelKey: 'member.history.all' },
@@ -237,7 +217,7 @@ function MemberDetailContent() {
   const [subForm, setSubForm] = useState({ tariff_id: '', start_date: todayTashkent(), payment_method: 'CASH' });
   const [freezeForm, setFreezeForm] = useState({ start_date: todayTashkent(), end_date: '' });
   const [visitsForm, setVisitsForm] = useState({ visits: 1, note: '' });
-  const [editForm, setEditForm] = useState({ full_name: '', phone: '', status: '' });
+  const [editForm, setEditForm] = useState({ full_name: '', phone: '' });
   const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null);
   const [editPreview, setEditPreview] = useState<string | null>(null);
   const [editUseWebcam, setEditUseWebcam] = useState(false);
@@ -379,9 +359,21 @@ function MemberDetailContent() {
     finally { setSubmitting(false); }
   };
 
+  const resetEditMedia = () => {
+    setEditPhotoFile(null);
+    setEditPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setEditUseWebcam(false);
+  };
+
   const handleEditFile = (f: File) => {
     setEditPhotoFile(f);
-    setEditPreview(URL.createObjectURL(f));
+    setEditPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(f);
+    });
   };
 
   const handleEditMember = async (e: React.FormEvent) => {
@@ -394,9 +386,8 @@ function MemberDetailContent() {
         fd.append('photo', editPhotoFile);
         await api.post(`/members/${id}/photo`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
       }
+      resetEditMedia();
       setShowEditModal(false);
-      setEditPhotoFile(null);
-      setEditPreview(null);
       fetchData();
     } catch { alert(t('member.editError')); }
     finally { setSubmitting(false); }
@@ -433,7 +424,11 @@ function MemberDetailContent() {
         </button>
         <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => { setEditForm({ full_name: member.full_name, phone: member.phone, status: member.status }); setShowEditModal(true); }}
+            onClick={() => {
+              setEditForm({ full_name: member.full_name, phone: member.phone });
+              resetEditMedia();
+              setShowEditModal(true);
+            }}
             className="flex items-center gap-2 px-3 sm:px-4 py-2 text-sm border border-border rounded-xl hover:bg-muted transition-colors"
           >
             <Edit size={14} /> {t('general.edit')}
@@ -783,7 +778,7 @@ function MemberDetailContent() {
                   {editPreview ? (
                     <div className="relative w-28 h-28 rounded-xl overflow-hidden border border-border mx-auto">
                       <img src={editPreview} alt={t('reg.previewAlt')} className="w-full h-full object-cover" />
-                      <button type="button" onClick={() => { setEditPreview(null); setEditPhotoFile(null); }}
+                      <button type="button" onClick={resetEditMedia}
                         className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 flex items-center justify-center text-white">
                         <X size={11} />
                       </button>
@@ -810,7 +805,7 @@ function MemberDetailContent() {
                   <input type="text" required value={editForm.phone} onChange={e => setEditForm({ ...editForm, phone: e.target.value })} className="w-full bg-background border border-input rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-primary/50" />
                 </div>
                 <div className="flex justify-end gap-3 mt-6">
-                  <button type="button" onClick={() => setShowEditModal(false)} className="px-5 py-2.5 rounded-xl hover:bg-muted font-medium transition-colors">{t('general.cancel')}</button>
+                  <button type="button" onClick={() => { resetEditMedia(); setShowEditModal(false); }} className="px-5 py-2.5 rounded-xl hover:bg-muted font-medium transition-colors">{t('general.cancel')}</button>
                   <button type="submit" disabled={submitting} className="px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-medium flex items-center justify-center min-w-[100px] hover:bg-primary/90 transition-colors">
                     {submitting ? <Loader2 size={18} className="animate-spin" /> : t('general.save')}
                   </button>
@@ -832,11 +827,21 @@ function MemberDetailContent() {
                   <label className="text-sm font-medium">{t('member.tariff')}</label>
                   <select required value={subForm.tariff_id} onChange={e => setSubForm({ ...subForm, tariff_id: e.target.value })} className="w-full bg-background border border-input rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-primary/50">
                     <option value="">{t('member.selectPlaceholder')}</option>
-                    {tariffs.filter(tr => tr.is_active).map(tItem => (
-                      <option key={tItem.id} value={tItem.id}>
-                        {tItem.name} — {formatPrice(tItem.price)}
-                      </option>
-                    ))}
+                    {(() => {
+                      const currentInactive = editSubId
+                        ? tariffs.find(tr => tr.id === subForm.tariff_id && !tr.is_active)
+                        : undefined;
+                      const options = [
+                        ...tariffs.filter(tr => tr.is_active),
+                        ...(currentInactive ? [currentInactive] : []),
+                      ];
+                      return options.map(tItem => (
+                        <option key={tItem.id} value={tItem.id}>
+                          {tItem.name} — {formatPrice(tItem.price)}
+                          {!tItem.is_active ? ` (${t('tariff.statusInactive')})` : ''}
+                        </option>
+                      ));
+                    })()}
                   </select>
                 </div>
                 <div className="space-y-2">

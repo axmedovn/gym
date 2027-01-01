@@ -108,13 +108,13 @@ async def create_member(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    result = await db.execute(select(Member).where(Member.phone == phone))
+    result = await db.execute(select(Member).where(Member.phone == phone, Member.is_deleted == False))
     if result.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Phone number already registered")
 
     if device_user_id:
         device_user_id = _validate_device_user_id(device_user_id)
-        dup = await db.execute(select(Member.id).where(Member.device_user_id == device_user_id))
+        dup = await db.execute(select(Member.id).where(Member.device_user_id == device_user_id, Member.is_deleted == False))
         if dup.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Bu qurilma ID allaqachon band")
 
@@ -224,7 +224,11 @@ async def update_member(
     updates = data.model_dump(exclude_unset=True)
     if updates.get("phone"):
         duplicate = await db.execute(
-            select(Member.id).where(Member.phone == updates["phone"], Member.id != member_id)
+            select(Member.id).where(
+                Member.phone == updates["phone"],
+                Member.id != member_id,
+                Member.is_deleted == False,
+            )
         )
         if duplicate.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Bu telefon raqami boshqa mijozga tegishli")

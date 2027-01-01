@@ -180,16 +180,22 @@ export default function DashboardPage() {
       });
 
       const expList: ExpiringMember[] = [];
+      const seenExpiring = new Set<string>();
       const todayKey = todayTashkent();
       const todayMs = Date.parse(`${todayKey}T00:00:00Z`);
       subs.filter(s => s.is_active).forEach(s => {
+        if (seenExpiring.has(s.member_id)) return;
         // end_date is a date-only value; compare calendar days without
-        // passing it through the browser's local timezone.
+        // passing it through the browser's local timezone. Today + 6 days
+        // keeps the window at exactly seven calendar days.
         const endMs = Date.parse(`${s.end_date}T00:00:00Z`);
         const daysLeft = Math.round((endMs - todayMs) / 86400000);
-        if (Number.isFinite(daysLeft) && daysLeft >= 0 && daysLeft <= 7) {
+        if (Number.isFinite(daysLeft) && daysLeft >= 0 && daysLeft <= 6) {
           const m = mems.find(x => x.id === s.member_id);
-          if (m) expList.push({ id: m.id, full_name: m.full_name, phone: m.phone, daysLeft });
+          if (m) {
+            seenExpiring.add(s.member_id);
+            expList.push({ id: m.id, full_name: m.full_name, phone: m.phone, daysLeft });
+          }
         }
       });
       setExpiring(expList.sort((a, b) => a.daysLeft - b.daysLeft));

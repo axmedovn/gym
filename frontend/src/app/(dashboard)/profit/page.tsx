@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { api } from '@/lib/api';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -7,8 +7,8 @@ import {
 import {
   Wallet, TrendingUp, Calendar, BarChart2, Lock, Unlock,
   Search, Trash2, Loader2, User, ArrowUpDown, KeyRound, Check,
-  Download, Printer, Receipt, Filter, RefreshCw, Banknote, X,
-  ShieldAlert, CheckCircle2, ChevronRight, AlertCircle, FileSpreadsheet,
+  Printer, Receipt, RefreshCw, Banknote, X,
+  ShieldAlert, CheckCircle2, AlertCircle, FileSpreadsheet,
   Clock, Tag,
 } from 'lucide-react';
 import { Portal } from '@/components/portal';
@@ -523,8 +523,6 @@ export default function ProfitPage() {
   const [dateTo, setDateTo] = useState('');
   const [filterPaymentMethod, setFilterPaymentMethod] = useState('');
   const [filterTariff, setFilterTariff] = useState('');
-  const [filterAdmin, setFilterAdmin] = useState('');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'cancelled'>('all');
   const [search, setSearch] = useState('');
   const [sortAsc, setSortAsc] = useState(false);
   const [visibleCount, setVisibleCount] = useState(50);
@@ -550,7 +548,6 @@ export default function ProfitPage() {
       if (dateFrom) params.append('date_from', dateFrom);
       if (dateTo) params.append('date_to', dateTo);
       if (filterTariff) params.append('tariff_id', filterTariff);
-      if (filterAdmin) params.append('admin_id', filterAdmin);
       if (filterPaymentMethod) params.append('payment_method', filterPaymentMethod);
       params.append('include_deleted', 'true');
 
@@ -561,7 +558,7 @@ export default function ProfitPage() {
     } finally {
       setLoading(false);
     }
-  }, [dateFrom, dateTo, filterTariff, filterAdmin, filterPaymentMethod, t]);
+  }, [dateFrom, dateTo, filterTariff, filterPaymentMethod, t]);
 
   // Real-Time WebSocket Listener (auto-refresh on new sales/changes)
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
@@ -644,7 +641,6 @@ export default function ProfitPage() {
       if (dateFrom) params.append('date_from', dateFrom);
       if (dateTo) params.append('date_to', dateTo);
       if (filterTariff) params.append('tariff_id', filterTariff);
-      if (filterAdmin) params.append('admin_id', filterAdmin);
       if (filterPaymentMethod) params.append('payment_method', filterPaymentMethod);
       params.append('include_deleted', 'true');
       params.append('lang', lang);
@@ -689,14 +685,6 @@ export default function ProfitPage() {
   // Filtered transactions for table
   const allTxs = stats?.transactions || [];
 
-  const adminList = useMemo(() => {
-    const set = new Set<string>();
-    allTxs.forEach((t) => {
-      if (t.created_by_admin_name) set.add(t.created_by_admin_name);
-    });
-    return Array.from(set);
-  }, [allTxs]);
-
   const tariffList = useMemo(() => {
     const map = new Map<string, string>();
     allTxs.forEach((t) => {
@@ -707,10 +695,6 @@ export default function ProfitPage() {
 
   const filteredTransactions = useMemo(() => {
     return allTxs.filter((tx) => {
-      // Status filter
-      if (filterStatus === 'active' && tx.is_deleted) return false;
-      if (filterStatus === 'cancelled' && !tx.is_deleted) return false;
-
       // Search (by name or phone)
       if (search) {
         const q = search.toLowerCase();
@@ -721,7 +705,7 @@ export default function ProfitPage() {
       }
       return tx.matches_filter !== false;
     });
-  }, [allTxs, filterStatus, search]);
+  }, [allTxs, search]);
 
   const sortedTransactions = useMemo(() => {
     const list = [...filteredTransactions];
@@ -749,7 +733,7 @@ export default function ProfitPage() {
     has_filter: false,
   };
 
-  const hasAnyFilter = Boolean(dateFrom || dateTo || filterPaymentMethod || filterTariff || filterAdmin || filterStatus !== 'all' || search);
+  const hasAnyFilter = Boolean(dateFrom || dateTo || filterPaymentMethod || filterTariff || search);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-16 animate-in fade-in duration-300">
@@ -833,6 +817,21 @@ export default function ProfitPage() {
             className="p-1 text-muted-foreground hover:text-foreground rounded-lg transition"
           >
             <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-center justify-between gap-3 p-4 bg-destructive/10 border border-destructive/30 rounded-2xl text-destructive text-sm font-medium">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={16} />
+            <span>{error}</span>
+          </div>
+          <button
+            onClick={fetchStats}
+            className="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground text-xs font-medium hover:bg-muted transition-colors"
+          >
+            {t('general.refresh')}
           </button>
         </div>
       )}
@@ -925,9 +924,7 @@ export default function ProfitPage() {
               key={preset.id}
               onClick={() => applyPreset(preset.id)}
               className={`px-3 py-1.5 rounded-xl text-xs font-medium shrink-0 transition-all ${
-                activePreset === preset.id && !dateFrom && !dateTo && preset.id === 'all'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : activePreset === preset.id
+                activePreset === preset.id
                   ? 'bg-primary text-primary-foreground shadow-sm'
                   : 'bg-muted/70 hover:bg-muted text-muted-foreground hover:text-foreground'
               }`}
@@ -942,8 +939,6 @@ export default function ProfitPage() {
                 applyPreset('all');
                 setFilterPaymentMethod('');
                 setFilterTariff('');
-                setFilterAdmin('');
-                setFilterStatus('all');
                 setSearch('');
               }}
               className="ml-auto text-xs text-destructive hover:underline shrink-0 flex items-center gap-1"

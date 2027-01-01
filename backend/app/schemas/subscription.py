@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator, model_validator
-from datetime import date, datetime
+from datetime import date
 from typing import Optional
 from app.models.subscription import FreezeStatus, PaymentMethod
 from app.schemas.common import UTCDatetime
@@ -66,7 +66,7 @@ class SubscriptionResponse(BaseModel):
     paid_amount: float = 0.0
     payment_method: str = "CASH"
     created_at: UTCDatetime
-    freezes: list[FreezeResponse] = []
+    freezes: list[FreezeResponse] = Field(default_factory=list)
     # Enriched fields (populated at API layer)
     tariff_name: Optional[str] = None
     tariff_price: Optional[str] = None

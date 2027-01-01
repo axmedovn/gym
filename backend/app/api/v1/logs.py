@@ -1,41 +1,25 @@
+from datetime import datetime, timedelta
+from typing import Optional
+import io
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_
 from sqlalchemy.orm import selectinload
-from typing import Optional
-from datetime import datetime, timedelta, timezone
+import openpyxl
 
-TASHKENT_OFFSET = timedelta(hours=5)
-
-def _to_tashkent_str(ts: datetime) -> str:
-    """Convert UTC datetime to Tashkent (UTC+5) string for Excel."""
-    if ts is None:
-        return ""
-    if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
-    tashkent_dt = ts + TASHKENT_OFFSET
-    return tashkent_dt.strftime("%Y-%m-%d %H:%M:%S")
 from app.core.database import get_db
 from app.core.security import get_current_user_id
-from app.core.time import TASHKENT_TZ, UTC
+from app.core.time import TASHKENT_TZ, UTC, ensure_utc
 from app.models.log import AccessLog, EventType
 from app.schemas.log import AccessLogResponse, LogNoteUpdate
-import io
-import openpyxl
 
 router = APIRouter(prefix="/logs", tags=["Logs"])
 
-
-def _filter_datetime(value: datetime | None) -> datetime | None:
-    """Treat naive query datetimes as Tashkent local time, then normalize to UTC."""
-    if value is None:
-        return None
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=TASHKENT_TZ)
-    return value.astimezone(UTC)
-
-
+# The live feed is an attendance feed; subscription/member/tariff audit rows
+# must not crowd out turnstile events before the row limit is applied.
 _LOG_CATEGORY_EVENT_TYPES = {
     "kirish": (
         "FACE_VERIFIED", "MANUAL_BUTTON", "DENIED_EXPIRED", "DENIED_UNKNOWN",
@@ -53,23 +37,42 @@ _LOG_CATEGORY_EVENT_TYPES = {
 }
 
 
-@router.get("", response_model=list[AccessLogResponse])
-async def list_logs(
-    event_type: Optional[EventType] = None,
-    category: Optional[str] = None,
-    member_id: Optional[str] = None,
-    date_from: Optional[datetime] = None,
-    date_to: Optional[datetime] = None,
-    limit: int = Query(default=100, le=50000),
-    offset: int = 0,
-    db: AsyncSession = Depends(get_db),
-    _: str = Depends(get_current_user_id),
-):
-    q = select(AccessLog)
+def _to_tashkent_str(ts: datetime | None) -> str:
+    """Convert a stored UTC timestamp to Tashkent (UTC+5) text for Excel."""
+    if ts is None:
+        return ""
+    return ensure_utc(ts).astimezone(TASHKENT_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _utc_bound(value: datetime | None, *, end: bool) -> datetime | None:
+    """Convert a naive Tashkent query datetime to UTC.
+
+    A date-only ``date_to`` (midnight) is treated as the whole day.  Any other
+    ``date_to`` is inclusive down to the microsecond.
+    """
+    if value is None:
+        return None
+    local = value.replace(tzinfo=TASHKENT_TZ) if value.tzinfo is None else value.astimezone(TASHKENT_TZ)
+    if end:
+        if (local.hour, local.minute, local.second, local.microsecond) == (0, 0, 0, 0):
+            local += timedelta(days=1)
+        else:
+            local += timedelta(microseconds=1)
+    return local.astimezone(UTC)
+
+
+def _build_log_filters(
+    *,
+    event_type: str | None,
+    category: str | None,
+    member_id: str | None,
+    date_from: datetime | None,
+    date_to: datetime | None,
+) -> list:
     filters = []
     if event_type:
-        filters.append(AccessLog.event_type == event_type.value)
-    if category:
+        filters.append(AccessLog.event_type == event_type.strip().upper())
+    if category and category != "all":
         allowed = _LOG_CATEGORY_EVENT_TYPES.get(category)
         if allowed is None:
             raise HTTPException(status_code=400, detail="Noto'g'ri jurnal kategoriyasi")
@@ -77,50 +80,72 @@ async def list_logs(
     if member_id:
         filters.append(AccessLog.member_id == member_id)
     if date_from:
-        filters.append(AccessLog.timestamp >= _filter_datetime(date_from))
+        filters.append(AccessLog.timestamp >= _utc_bound(date_from, end=False))
     if date_to:
-        filters.append(AccessLog.timestamp <= _filter_datetime(date_to))
+        filters.append(AccessLog.timestamp < _utc_bound(date_to, end=True))
+    return filters
+
+
+def _enrich_log(log: AccessLog) -> AccessLogResponse:
+    row = AccessLogResponse.model_validate(log)
+    if log.member:
+        row.member_name = log.member.full_name + (
+            " (O'chirilgan)" if getattr(log.member, "is_deleted", False) else ""
+        )
+    if log.admin_on_duty:
+        row.admin_name = log.admin_on_duty.full_name
+    return row
+
+
+@router.get("", response_model=list[AccessLogResponse])
+async def list_logs(
+    event_type: Optional[str] = None,
+    category: Optional[str] = None,
+    member_id: Optional[str] = None,
+    date_from: Optional[datetime] = None,
+    date_to: Optional[datetime] = None,
+    limit: int = Query(default=100, ge=1, le=50000),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    _: str = Depends(get_current_user_id),
+):
+    filters = _build_log_filters(
+        event_type=event_type,
+        category=category,
+        member_id=member_id,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    q = (
+        select(AccessLog)
+        .options(selectinload(AccessLog.member), selectinload(AccessLog.admin_on_duty))
+        .order_by(AccessLog.timestamp.desc())
+        .offset(offset)
+        .limit(limit)
+    )
     if filters:
         q = q.where(and_(*filters))
-    q = q.options(selectinload(AccessLog.member), selectinload(AccessLog.admin_on_duty)).order_by(AccessLog.timestamp.desc()).offset(offset).limit(limit)
     result = await db.execute(q)
-    logs = result.scalars().all()
-
-    enriched = []
-    for log in logs:
-        row = AccessLogResponse.model_validate(log)
-        if log.member:
-            row.member_name = log.member.full_name + (" (O'chirilgan)" if getattr(log.member, 'is_deleted', False) else "")
-        if log.admin_on_duty:
-            row.admin_name = log.admin_on_duty.full_name
-        enriched.append(row)
-    return enriched
+    return [_enrich_log(log) for log in result.scalars().all()]
 
 
 @router.get("/manual-openings", response_model=list[AccessLogResponse])
 async def manual_openings(
     db: AsyncSession = Depends(get_db),
     _: str = Depends(get_current_user_id),
-    limit: int = Query(default=100, le=500),
-    offset: int = 0,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
 ):
     q = (
         select(AccessLog)
-        .options(selectinload(AccessLog.admin_on_duty))
+        .options(selectinload(AccessLog.member), selectinload(AccessLog.admin_on_duty))
         .where(AccessLog.event_type == EventType.MANUAL_BUTTON.value)
         .order_by(AccessLog.timestamp.desc())
         .offset(offset)
         .limit(limit)
     )
     result = await db.execute(q)
-    logs = result.scalars().all()
-    enriched = []
-    for log in logs:
-        row = AccessLogResponse.model_validate(log)
-        if log.admin_on_duty:
-            row.admin_name = log.admin_on_duty.full_name
-        enriched.append(row)
-    return enriched
+    return [_enrich_log(log) for log in result.scalars().all()]
 
 
 @router.patch("/{log_id}/note", response_model=AccessLogResponse)
@@ -130,20 +155,23 @@ async def update_note(
     db: AsyncSession = Depends(get_db),
     _: str = Depends(get_current_user_id),
 ):
-    log = await db.get(AccessLog, log_id)
+    result = await db.execute(
+        select(AccessLog)
+        .options(selectinload(AccessLog.member), selectinload(AccessLog.admin_on_duty))
+        .where(AccessLog.id == log_id)
+    )
+    log = result.scalar_one_or_none()
     if not log:
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="Log not found")
     log.note = data.note
     await db.commit()
-    return AccessLogResponse.model_validate(log)
+    return _enrich_log(log)
 
 
 def _localize_log_note_en(note: str | None) -> str:
     """Mirror the frontend's English rendering of legacy Uzbek audit notes."""
     if not note:
         return ""
-    import re
 
     status_map = {
         "ACTIVE": "Active", "FROZEN": "Frozen", "EXPIRED": "Expired", "BLOCKED": "Blocked",
@@ -183,6 +211,7 @@ def _localize_log_note_en(note: str | None) -> str:
 @router.get("/export/excel")
 async def export_excel(
     event_type: Optional[str] = None,
+    category: Optional[str] = None,
     member_id: Optional[str] = None,
     date_from: Optional[datetime] = None,
     date_to: Optional[datetime] = None,
@@ -190,21 +219,21 @@ async def export_excel(
     db: AsyncSession = Depends(get_db),
     _: str = Depends(get_current_user_id),
 ):
-    q = select(AccessLog)
-    filters = []
-    if event_type:
-        filters.append(AccessLog.event_type == event_type)
-    if member_id:
-        filters.append(AccessLog.member_id == member_id)
-    if date_from:
-        filters.append(AccessLog.timestamp >= _filter_datetime(date_from))
-    if date_to:
-        filters.append(AccessLog.timestamp <= _filter_datetime(date_to))
+    filters = _build_log_filters(
+        event_type=event_type,
+        category=category,
+        member_id=member_id,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    q = (
+        select(AccessLog)
+        .options(selectinload(AccessLog.member), selectinload(AccessLog.admin_on_duty))
+        .order_by(AccessLog.timestamp.desc())
+        .limit(50000)
+    )
     if filters:
         q = q.where(and_(*filters))
-        
-    q = q.options(selectinload(AccessLog.member), selectinload(AccessLog.admin_on_duty)).order_by(AccessLog.timestamp.desc()).limit(10000)
-    
     result = await db.execute(q)
     logs = result.scalars().all()
 
@@ -217,7 +246,7 @@ async def export_excel(
     else:
         ws.title = "Tarix va Jurnallar"
         ws.append(["ID", "Sana/Vaqt", "Hodisa Turi", "Yo'nalish", "Qurilma ID", "Mijoz Ismi", "Admin/Tizim", "Qo'shimcha Izoh"])
-    
+
     # Auto-adjust column widths
     ws.column_dimensions['B'].width = 20
     ws.column_dimensions['C'].width = 25
@@ -233,9 +262,8 @@ async def export_excel(
         system_name = "System" if is_en else "Tizim"
         member_name = (log.member.full_name + (deleted_suffix if getattr(log.member, 'is_deleted', False) else "")) if log.member else unknown_member
         admin_name = log.admin_on_duty.full_name if log.admin_on_duty else system_name
-        # Convert timestamp to local string if needed, or excel native
         time_str = _to_tashkent_str(log.timestamp)
-        
+
         direction_value = getattr(log.direction, "value", log.direction)
         note = _localize_log_note_en(log.note) if is_en else (log.note or "")
         ws.append([
@@ -257,6 +285,3 @@ async def export_excel(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": "attachment; filename=access_logs.xlsx"},
     )
-
-
-

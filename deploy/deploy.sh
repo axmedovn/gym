@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Serverda kod yangilangandan keyin qayta qurish va ishga tushirish.
+# Rebuild and restart the application after updating the code on the server.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

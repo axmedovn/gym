@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete
+from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from app.core.database import get_db
 from app.core.security import get_current_user_id
+from app.models.log import AccessLog, Direction
 from app.models.subscription import Subscription, Freeze, FreezeStatus
 from app.models.tariff import Tariff, TariffType
 from app.schemas.subscription import SubscriptionCreate, SubscriptionResponse, FreezeCreate, FreezeResponse, AddVisitsCreate
@@ -23,7 +24,6 @@ router = APIRouter(prefix="/subscriptions", tags=["Subscriptions"])
 
 
 async def _add_log(db: AsyncSession, event_type: str, member_id: str, admin_id: str, note: str):
-    from app.models.log import AccessLog, Direction
     log = AccessLog(
         id=str(uuid.uuid4()),
         timestamp=datetime.now(timezone.utc),
@@ -233,7 +233,10 @@ async def update_subscription(subscription_id: str, data: SubscriptionCreate, db
     tariff = await db.get(Tariff, data.tariff_id)
     if not tariff:
         raise HTTPException(status_code=400, detail="Tariff not found")
-    if not tariff.is_active:
+    # Editing dates/payment of an existing subscription must keep working even
+    # after its tariff was archived; switching to a different archived tariff
+    # is still rejected.
+    if not tariff.is_active and data.tariff_id != sub.tariff_id:
         raise HTTPException(status_code=400, detail="Bu tarif faol emas")
 
     # Freeze days that were already added to this subscription must survive an

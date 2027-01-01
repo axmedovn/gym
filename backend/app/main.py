@@ -27,31 +27,31 @@ def _validate_settings() -> None:
     if admin_password:
         if len(admin_password) < 8:
             raise RuntimeError(
-                "INITIAL_ADMIN_PASSWORD kamida 8 belgidan iborat bo'lishi kerak."
+                "INITIAL_ADMIN_PASSWORD must be at least 8 characters long."
             )
         if len(admin_password.encode("utf-8")) > 72:
             raise RuntimeError(
-                "INITIAL_ADMIN_PASSWORD 72 baytdan oshmasligi kerak."
+                "INITIAL_ADMIN_PASSWORD must not exceed 72 bytes."
             )
     profit_pin = (settings.INITIAL_PROFIT_PIN or "").strip()
     if profit_pin and (not profit_pin.isdigit() or not (3 <= len(profit_pin) <= 8)):
         raise RuntimeError(
-            "INITIAL_PROFIT_PIN 3-8 ta raqamdan iborat bo'lishi kerak."
+            "INITIAL_PROFIT_PIN must contain 3-8 digits."
         )
     if settings.is_production:
         if settings.SECRET_KEY in INSECURE_SECRET_KEYS or len(settings.SECRET_KEY) < 32:
             raise RuntimeError(
-                "Production uchun SECRET_KEY kuchli bo'lishi kerak. "
-                "python -c \"import secrets; print(secrets.token_urlsafe(48))\" bilan yarating."
+                "SECRET_KEY must be strong in production. "
+                "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
             )
         if "*" in settings.cors_origin_list:
-            raise RuntimeError("Production uchun CORS_ORIGINS aniq domenlar bilan cheklanishi kerak.")
+            raise RuntimeError("CORS_ORIGINS must list explicit origins in production.")
         if settings.HIKVISION_MOCK_MODE:
-            logger.warning("HIKVISION_MOCK_MODE=True — real turniket o'rniga mock ishlatilmoqda.")
+            logger.warning("HIKVISION_MOCK_MODE=True - simulated turnstile mode is active.")
         if not settings.HIKVISION_WEBHOOK_SECRET:
             logger.warning(
-                "HIKVISION_WEBHOOK_SECRET bo'sh — turniket webhook'i himoyasiz. "
-                "Productionda maxfiy kalit qo'yish tavsiya etiladi."
+                "HIKVISION_WEBHOOK_SECRET is empty - the turnstile webhook is unprotected. "
+                "Set a shared secret in production."
             )
 
 
@@ -131,15 +131,15 @@ async def _seed_admin():
         await db.commit()
         if generated:
             logger.warning(
-                "Birinchi admin yaratildi: username=%s password=%s — "
-                "bu parol faqat bir marta ko'rsatiladi. Saqlab oling va "
-                "birinchi kirishdan keyin almashtiring!",
+                "Initial admin created: username=%s password=%s - "
+                "this password is shown only once. Save it and change it "
+                "after the first login!",
                 username,
                 password,
             )
         else:
             logger.warning(
-                "Birinchi admin yaratildi: username=%s (parol INITIAL_ADMIN_PASSWORD orqali berildi).",
+                "Initial admin created: username=%s (password supplied via INITIAL_ADMIN_PASSWORD).",
                 username,
             )
 
@@ -164,12 +164,12 @@ async def _seed_profit_pin():
         await db.commit()
         if generated:
             logger.warning(
-                "Moliyaviy bo'lim PIN'i yaratildi: %s — bu PIN faqat bir marta "
-                "ko'rsatiladi. Saqlab oling va keyin almashtiring!",
+                "Finance PIN created: %s - this PIN is shown only once. "
+                "Save it and change it after the first login!",
                 pin,
             )
         else:
-            logger.warning("Moliyaviy bo'lim PIN'i INITIAL_PROFIT_PIN orqali o'rnatildi.")
+            logger.warning("Finance PIN set from INITIAL_PROFIT_PIN.")
 
 
 app = FastAPI(

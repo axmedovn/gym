@@ -1,13 +1,13 @@
-# Gym ilovasini Oracle serverga yuklaydi va (ixtiyoriy) qayta ishga tushiradi.
+# Upload the gym app to an Oracle server and optionally restart it.
 #
-# Birinchi marta:
-#   .\deploy\upload.ps1 -ServerIp 130.61.1.2 -FirstTime -Deploy
+# First deployment:
+#   .\deploy\upload.ps1 -ServerIp PUBLIC_IP -FirstTime -Deploy
 #
-# Keyingi yangilanishlar:
-#   .\deploy\upload.ps1 -ServerIp 130.61.1.2 -Deploy
+# Later updates:
+#   .\deploy\upload.ps1 -ServerIp PUBLIC_IP -Deploy
 #
-# Eslatma: -FirstTime ishlatishdan oldin lokal backendni to'xtating (stop.bat),
-# shunda SQLite bazasi butun holatda nusxalanadi.
+# Note: stop the local backend (stop.bat) before -FirstTime so the SQLite
+# database is copied in a consistent state.
 
 param(
     [Parameter(Mandatory = $true)]
@@ -21,14 +21,14 @@ param(
 
     [switch]$Deploy,
 
-    # Ogohlantirishlarni o'tkazib yuborish (avtomatik ishga tushirish uchun).
+    # Skip confirmation prompts (for automated runs).
     [switch]$Force
 )
 
 $ErrorActionPreference = "Stop"
 
 function Fail([string]$Message) {
-    Write-Host "[XATO] $Message" -ForegroundColor Red
+    Write-Host "[ERROR] $Message" -ForegroundColor Red
     exit 1
 }
 
@@ -40,36 +40,36 @@ $root = Split-Path -Parent $PSScriptRoot
 $remote = "${RemoteUser}@${ServerIp}"
 
 if (-not (Test-Path $KeyPath)) {
-    Fail "SSH kalit topilmadi: $KeyPath`nOracle'dan yuklab olgan .key fayl yo'lini -KeyPath bilan bering."
+    Fail "SSH key not found: $KeyPath`nPass the path to the .key file downloaded from Oracle with -KeyPath."
 }
 
 $envFile = Join-Path $root "deploy\.env.production"
 if (-not (Test-Path $envFile)) {
-    Fail "deploy\.env.production topilmadi. .env.production.example'dan nusxalab to'ldiring."
+    Fail "deploy\.env.production not found. Copy deploy\.env.production.example and fill it in."
 }
 
 if ($FirstTime) {
     $envText = Get-Content $envFile -Raw
     if ($envText -match "gym-yourname\.duckdns\.org" -or $envText -match "you@example\.com") {
-        Fail "deploy\.env.production ichida DOMAIN yoki ACME_EMAIL hali o'zgartirilmagan."
+        Fail "DOMAIN or ACME_EMAIL in deploy\.env.production is still the example value."
     }
 
     $backend = Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue
     if ($backend -and -not $Force) {
-        Write-Host "[OGOHLANTIRISH] Lokal backend ishlayapti (port 8000)." -ForegroundColor Yellow
-        Write-Host "Baza butun nusxalanishi uchun avval stop.bat ni ishga tushiring." -ForegroundColor Yellow
-        $answer = Read-Host "Baribir davom etilsinmi? (y/n)"
+        Write-Host "[WARN] Local backend is running (port 8000)." -ForegroundColor Yellow
+        Write-Host "Run stop.bat first so the database is copied in a consistent state." -ForegroundColor Yellow
+        $answer = Read-Host "Continue anyway? (y/n)"
         if ($answer -ne "y") { exit 1 }
     }
 }
 
-Write-Host "SSH kalit ruxsatlari tuzatilmoqda..."
+Write-Host "Fixing SSH key permissions..."
 icacls $KeyPath /inheritance:r /grant:r "$($env:USERNAME):R" | Out-Null
 
 $archive = Join-Path $env:TEMP "gym-deploy.tar.gz"
 if (Test-Path $archive) { Remove-Item $archive -Force }
 
-Write-Host "Loyiha arxivi tayyorlanmoqda (node_modules, .venv, .next, baza va rasmlarsiz)..."
+Write-Host "Preparing project archive (without node_modules, .venv, .next, database or images)..."
 Push-Location $root
 try {
     & tar -czf $archive `
@@ -88,28 +88,28 @@ try {
         --exclude=.env.local `
         --exclude=.env.production `
         .
-    if ($LASTEXITCODE -ne 0) { throw "tar xatolik bilan tugadi ($LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { throw "tar failed ($LASTEXITCODE)" }
 }
 finally {
     Pop-Location
 }
-Info "Arxiv: $archive"
+Info "Archive: $archive"
 
-Write-Host "Arxiv serverga yuklanmoqda..."
+Write-Host "Uploading archive to server..."
 & scp -i $KeyPath -o StrictHostKeyChecking=accept-new $archive "${remote}:/tmp/gym-deploy.tar.gz"
-if ($LASTEXITCODE -ne 0) { Fail "scp (arxiv) xatolik bilan tugadi." }
+if ($LASTEXITCODE -ne 0) { Fail "scp (archive) failed." }
 
-Write-Host "Serverda fayllar ochilmoqda..."
+Write-Host "Extracting files on server..."
 & ssh -i $KeyPath -o StrictHostKeyChecking=accept-new $remote "sudo mkdir -p /opt/gym && sudo tar -xzf /tmp/gym-deploy.tar.gz -C /opt/gym && sudo chown -R ${RemoteUser}:${RemoteUser} /opt/gym && rm -f /tmp/gym-deploy.tar.gz"
-if ($LASTEXITCODE -ne 0) { Fail "ssh (arxiv ochish) xatolik bilan tugadi." }
+if ($LASTEXITCODE -ne 0) { Fail "ssh (extract archive) failed." }
 
 if ($FirstTime) {
-    Write-Host "Birinchi sozlash: .env.production yuklanmoqda..."
+    Write-Host "First-time setup: uploading .env.production..."
     & scp -i $KeyPath -o StrictHostKeyChecking=accept-new $envFile "${remote}:/tmp/gym.env.production"
-    if ($LASTEXITCODE -ne 0) { Fail "scp (.env.production) xatolik bilan tugadi." }
+    if ($LASTEXITCODE -ne 0) { Fail "scp (.env.production) failed." }
 
     & ssh -i $KeyPath -o StrictHostKeyChecking=accept-new $remote "sudo mkdir -p /opt/gym/data /opt/gym/backups && sudo cp /tmp/gym.env.production /opt/gym/deploy/.env.production && sudo chown ${RemoteUser}:${RemoteUser} /opt/gym/deploy/.env.production && sudo chmod 600 /opt/gym/deploy/.env.production && rm -f /tmp/gym.env.production"
-    if ($LASTEXITCODE -ne 0) { Fail "ssh (.env.production) xatolik bilan tugadi." }
+    if ($LASTEXITCODE -ne 0) { Fail "ssh (.env.production) failed." }
 
     $dbNames = @()
     foreach ($name in @("gym.db", "gym.db-wal", "gym.db-shm")) {
@@ -117,52 +117,52 @@ if ($FirstTime) {
     }
 
     if ($dbNames.Count -gt 0) {
-        Write-Host "Mavjud baza yuklanmoqda: $($dbNames -join ', ')"
+        Write-Host "Uploading existing database: $($dbNames -join ', ')"
         $dbArchive = Join-Path $env:TEMP "gym-db.tar.gz"
         if (Test-Path $dbArchive) { Remove-Item $dbArchive -Force }
 
         & tar -czf $dbArchive -C (Join-Path $root "backend") @dbNames
-        if ($LASTEXITCODE -ne 0) { Fail "Baza arxivi yaratilmadi." }
+        if ($LASTEXITCODE -ne 0) { Fail "Could not create the database archive." }
 
         & scp -i $KeyPath -o StrictHostKeyChecking=accept-new $dbArchive "${remote}:/tmp/gym-db.tar.gz"
-        if ($LASTEXITCODE -ne 0) { Fail "scp (baza) xatolik bilan tugadi." }
+        if ($LASTEXITCODE -ne 0) { Fail "scp (database) failed." }
 
         & ssh -i $KeyPath -o StrictHostKeyChecking=accept-new $remote "tar -xzf /tmp/gym-db.tar.gz -C /opt/gym/data && rm -f /tmp/gym-db.tar.gz"
-        if ($LASTEXITCODE -ne 0) { Fail "ssh (baza ochish) xatolik bilan tugadi." }
+        if ($LASTEXITCODE -ne 0) { Fail "ssh (extract database) failed." }
         Remove-Item $dbArchive -Force
     }
 
     $staticDir = Join-Path $root "backend\static"
     if (Test-Path $staticDir) {
-        Write-Host "Mijoz rasmlari va snapshotlar yuklanmoqda..."
+        Write-Host "Uploading member photos and snapshots..."
         $staticArchive = Join-Path $env:TEMP "gym-static.tar.gz"
         if (Test-Path $staticArchive) { Remove-Item $staticArchive -Force }
 
         & tar -czf $staticArchive -C (Join-Path $root "backend") "static"
-        if ($LASTEXITCODE -ne 0) { Fail "Rasm arxivi yaratilmadi." }
+        if ($LASTEXITCODE -ne 0) { Fail "Could not create the image archive." }
 
         & scp -i $KeyPath -o StrictHostKeyChecking=accept-new $staticArchive "${remote}:/tmp/gym-static.tar.gz"
-        if ($LASTEXITCODE -ne 0) { Fail "scp (rasmlar) xatolik bilan tugadi." }
+        if ($LASTEXITCODE -ne 0) { Fail "scp (images) failed." }
 
         & ssh -i $KeyPath -o StrictHostKeyChecking=accept-new $remote "mkdir -p /opt/gym/data/static && tar -xzf /tmp/gym-static.tar.gz -C /opt/gym/data && mkdir -p /opt/gym/data/static/photos /opt/gym/data/static/snapshots && rm -f /tmp/gym-static.tar.gz"
-        if ($LASTEXITCODE -ne 0) { Fail "ssh (rasmlar ochish) xatolik bilan tugadi." }
+        if ($LASTEXITCODE -ne 0) { Fail "ssh (extract images) failed." }
         Remove-Item $staticArchive -Force
     }
 
-    Info "Baza va rasmlar joylashtirildi."
+    Info "Database and images uploaded."
 }
 
 Remove-Item $archive -Force
 
 if ($Deploy) {
-    Write-Host "Docker image'lar qurilmoqda va ilova ishga tushirilmoqda (5-10 daqiqa)..."
+    Write-Host "Building Docker images and starting the app (5-10 minutes)..."
     & ssh -i $KeyPath -o StrictHostKeyChecking=accept-new $remote "cd /opt/gym && sudo docker compose --env-file deploy/.env.production up -d --build"
-    if ($LASTEXITCODE -ne 0) { Fail "Deploy xatolik bilan tugadi. Serverda 'sudo docker compose logs' bilan tekshiring." }
-    Info "Deploy tugadi."
+    if ($LASTEXITCODE -ne 0) { Fail "Deployment failed. Check 'sudo docker compose logs' on the server." }
+    Info "Deployment complete."
 }
 else {
     Write-Host ""
-    Write-Host "Keyingi qadam — serverda ishga tushirish:"
+    Write-Host "Next step - start the app on the server:"
     Write-Host "  ssh -i `"$KeyPath`" $remote" -ForegroundColor Yellow
     Write-Host "  cd /opt/gym" -ForegroundColor Yellow
     Write-Host "  sudo docker compose --env-file deploy/.env.production up -d --build" -ForegroundColor Yellow
@@ -172,6 +172,6 @@ $envText = Get-Content $envFile -Raw
 $domainMatch = [regex]::Match($envText, "(?m)^DOMAIN=(.+)$")
 if ($domainMatch.Success) {
     Write-Host ""
-    Info "Sayt manzili: https://$($domainMatch.Groups[1].Value.Trim())"
-    Write-Host "Birinchi kirish: admin / backend logida ko'rsatilgan parol (yoki INITIAL_ADMIN_PASSWORD), PIN esa logda (yoki INITIAL_PROFIT_PIN). Darhol o'zgartiring!" -ForegroundColor Yellow
+    Info "Site URL: https://$($domainMatch.Groups[1].Value.Trim())"
+    Write-Host "First login: admin / password from the backend logs (or INITIAL_ADMIN_PASSWORD); PIN from the logs (or INITIAL_PROFIT_PIN). Change them immediately!" -ForegroundColor Yellow
 }

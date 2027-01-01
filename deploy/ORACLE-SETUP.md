@@ -1,41 +1,41 @@
-# Gym ilovasini Oracle Cloud'ga joylashtirish
+# Deploying the Gym App to Oracle Cloud
 
-Bu yo'riqnoma ilovani **bepul, uy kompyuterisiz, 24/7** ishlaydigan serverga joylashtiradi.
+This guide deploys the application to a **free, 24/7 server that runs without a home computer**.
 
-Natija:
+Result:
 
 - Server: Oracle Cloud **Always Free** (2 OCPU ARM, 4 GB RAM, 50 GB disk)
-- Manzil: `https://sizning-domen` (bepul HTTPS sertifikat)
-- Baza: SQLite server diskida, rasmlar ham shu yerda
-- Telefon: gymdagi mobil internet orqali istalgan joydan kiradi
-- Zaxira: har kuni avtomatik nusxa
+- Address: `https://your-domain` (free HTTPS certificate)
+- Database: SQLite on the server disk; images are stored there as well
+- Phone: accessible from anywhere via the gym's mobile internet
+- Backup: automatic daily copy
 
-Kerak bo'ladi: bank kartasi, email, telefon, ~40 daqiqa vaqt.
-
----
-
-## 1. Oracle Cloud akkaunti ochish
-
-1. **https://signup.oraclecloud.com** sahifasini oching.
-2. **Country** — kartangiz ro'yxatdan o'tgan davlatni tanlang
-   (O'zbekiston ro'yxatda bo'lmasa, kartangiz qaysi davlatda ochilgan bo'lsa, o'shani).
-3. Email va telefon raqamni tasdiqlang.
-4. **Home region**: **Germany Central (Frankfurt)** yoki **Netherlands Northwest (Amsterdam)**.
-   - Bu region keyin o'zgartirilmaydi.
-   - Always Free serverlar faqat home region'da yaratiladi.
-5. Karta: **Visa yoki Mastercard**, oddiy bank kartasi. Prepaid/virtual karta ishlamasligi mumkin.
-   - Tekshiruv uchun kartadan kichik summa (odatda ~$1) vaqtincha ushlanadi va qaytariladi.
-6. **Always Free** akkauntni tanlang. **PAYG'ga upgrade qilmang** — hozircha shart emas
-   (upgrade'da vaqtincha kattaroq hold bo'lishi mumkin).
-7. Tasdiqlash emailini kuting (5 daqiqadan bir necha soatgacha).
-
-> Bitta odamga bitta Free Tier akkaunt ruxsat etilgan. Bir nechta akkaunt ochish bloklanishiga olib keladi.
+You will need: a bank card, an email address, a phone number, and about 40 minutes.
 
 ---
 
-## 2. Serverni yaratish
+## 1. Create an Oracle Cloud account
 
-Oracle Console'da:
+1. Open **https://signup.oraclecloud.com**.
+2. **Country** — select the country where your card was registered
+   (if Uzbekistan is not listed, choose the country where your card was issued).
+3. Verify your email and phone number.
+4. **Home region**: **Germany Central (Frankfurt)** or **Netherlands Northwest (Amsterdam)**.
+   - This region cannot be changed later.
+   - Always Free servers are created only in the home region.
+5. Card: **Visa or Mastercard**, a regular bank card. Prepaid/virtual cards may not work.
+   - A small amount (usually ~$1) is temporarily held for verification and then refunded.
+6. Choose the **Always Free** account. **Do not upgrade to PAYG** — it is not needed for now
+   (an upgrade may temporarily provide a larger allocation).
+7. Wait for the verification email (5 minutes to several hours).
+
+> One Free Tier account per person is allowed. Creating multiple accounts leads to blocking.
+
+---
+
+## 2. Create the server
+
+In the Oracle Console:
 
 1. **Compute → Instances → Create instance**
 2. **Name**: `gym-server`
@@ -43,63 +43,63 @@ Oracle Console'da:
 4. **Shape**: **Ampere → VM.Standard.A1.Flex**
    - **OCPU**: `2`
    - **Memory**: `4 GB`
-   - Bu bepul limitga sig'adi (oyiga 1500 OCPU-soat / 9000 GB-soat).
+   - This fits within the free limits (1500 OCPU-hours / 9000 GB-hours per month).
 5. **Networking**: **Create new VCN** → public subnet → **Assign a public IPv4 address: Yes**
 6. **SSH keys**: **Generate a key pair for me** → **Save private key**
-   - `.key` faylni saqlab qo'ying. Uni yo'qotsangiz, serverga kira olmaysiz.
-   - Fayl odatda `C:\Users\ahmed\Downloads\ssh-key-....key` bo'ladi.
-7. **Boot volume**: `50 GB` (yetarli; 200 GB gacha bepul).
-8. **Create** → instansiya **RUNNING** bo'lishini kuting.
-9. **Public IP** manzilini nusxalab oling.
+   - Keep the `.key` file. If you lose it, you will not be able to access the server.
+   - The file is usually saved as `C:\Users\<you>\Downloads\ssh-key-....key`.
+7. **Boot volume**: `50 GB` (sufficient; up to 200 GB is free).
+8. **Create** → wait until the instance is **RUNNING**.
+9. Copy the **Public IP** address.
 
-### IP manzilni "reserved" qilish (muhim)
+### Reserving the IP address (important)
 
-Oddiy (ephemeral) IP server **Stop** qilinsa yo'qoladi va keyingi startda boshqa IP beriladi.
-Shuning uchun:
+An ordinary (ephemeral) IP is lost if the server is **Stopped**, and a different IP is assigned on the next start.
+Therefore:
 
-- Instance sahifasida **Attached VNICs** → VNIC nomini bosing
+- On the instance page, **Attached VNICs** → click the VNIC name
 - **IP administration** → Public IP → **Edit**
-- **Reserved public IP** → yangi reserved IP yarating va biriktiring
+- **Reserved public IP** → create a new reserved IP and assign it
 
-Shundan keyin IP o'zgarmaydi. Reserve qilmaguningizcha serverni **Stop** qilmang — faqat **Reboot** ishlating.
+After that, the IP will not change. Until you reserve it, do not **Stop** the server — use **Reboot** only.
 
-### Agar "Out of host capacity" xatosi chiqsa
+### If you get an "Out of host capacity" error
 
-A1 (ARM) bepul shape ko'pincha band bo'ladi:
+The A1 (ARM) free shape is often unavailable:
 
-- Boshqa **Availability Domain**ni tanlab ko'ring.
-- 1 OCPU / 4 GB bilan urinib ko'ring.
-- Bir necha soat/kundan keyin qayta urinib ko'ring.
-- `VM.Standard.E2.1.Micro` (1 GB RAM) ham bepul, lekin bu ilova uchun juda tor.
-  A1 topilmaguncha kutish tavsiya etiladi. Agar bir necha kundan keyin ham A1 bo'lmasa,
-  ayting — E2.1.Micro uchun swap bilan ishlaydigan variantni moslashtiramiz (sekinroq bo'ladi).
+- Try another **Availability Domain**.
+- Try 1 OCPU / 4 GB.
+- Try again after a few hours/days.
+- `VM.Standard.E2.1.Micro` (1 GB RAM) is also free, but it is too tight for this application.
+  Waiting until A1 becomes available is recommended. If A1 is still unavailable after a few days,
+  let us know — we will adapt a swap-based variant for E2.1.Micro (it will be slower).
 
 ---
 
-## 3. Portlarni ochish
+## 3. Open the ports
 
 ### 3.1 Oracle Security List
 
 Console: **Networking → Virtual Cloud Networks → VCN → Subnets → public subnet → Security Lists → Default Security List → Add Ingress Rules**
 
-Ikkita qoida qo'shing:
+Add two rules:
 
 | Source CIDR | IP Protocol | Destination Port Range |
 |---|---|---|
 | `0.0.0.0/0` | TCP | `80` |
 | `0.0.0.0/0` | TCP | `443` |
 
-`22` (SSH) odatda allaqachon ochiq bo'ladi.
+`22` (SSH) is usually already open.
 
-### 3.2 Ubuntu ichidagi firewall
+### 3.2 Firewall inside Ubuntu
 
-Kompyuterda PowerShell oching:
+Open PowerShell on your computer:
 
 ```powershell
-ssh -i "C:\Users\ahmed\Downloads\ssh-key-....key" ubuntu@PUBLIC_IP
+ssh -i "C:\Users\<you>\Downloads\ssh-key-....key" ubuntu@PUBLIC_IP
 ```
 
-Serverda:
+On the server:
 
 ```bash
 sudo apt-get update
@@ -110,51 +110,51 @@ sudo netfilter-persistent save
 sudo iptables -L INPUT -n --line-numbers
 ```
 
-Tekshiring: ro'yxatda `dpt:80` va `dpt:443` uchun `ACCEPT` bo'lishi kerak.
+Check: the list should show `ACCEPT` for `dpt:80` and `dpt:443`.
 
-> Windows OpenSSH "Permissions ... are too open" desa:
+> If Windows OpenSSH says "Permissions ... are too open":
 >
 > ```powershell
-> icacls "C:\Users\ahmed\Downloads\ssh-key-....key" /inheritance:r /grant:r "$env:USERNAME:R"
+> icacls "C:\Users\<you>\Downloads\ssh-key-....key" /inheritance:r /grant:r "$env:USERNAME:R"
 > ```
 
 ---
 
-## 4. Bepul domen
+## 4. Free domain
 
-### Variant A — sslip.io (ro'yxatdan o'tishsiz, eng tez)
+### Option A — sslip.io (no registration, fastest)
 
-Public IP: `130.61.1.2` bo'lsa, domen:
+If the Public IP is `203.0.113.10`, the domain is:
 
 ```
-130-61-1-2.sslip.io
+203-0-113-10.sslip.io
 ```
 
-Ya'ni IP'dagi nuqtalarni chiziqcha bilan almashtirasiz. Hech qanday ro'yxatdan o'tish kerak emas.
+That is, replace the dots in the IP with hyphens. No registration is required.
 
-### Variant B — DuckDNS (chiroyliroq, bepul)
+### Option B — DuckDNS (nicer, free)
 
-1. **https://www.duckdns.org** → Google/GitHub/email bilan kiring.
-2. `gymismingiz` nomini yozib **add domain** bosing.
-3. **current ip** maydoniga serverning Public IP'sini kiriting → **update ip**.
-4. Domen: `gymismingiz.duckdns.org`.
+1. **https://www.duckdns.org** → sign in with Google/GitHub/email.
+2. Enter `your-domain` as the name and click **add domain**.
+3. In the **current ip** field, enter the server's Public IP → **update ip**.
+4. Domain: `your-domain.duckdns.org`.
 
-Tekshirish (kompyuterda):
+Check (on your computer):
 
 ```powershell
-nslookup gymismingiz.duckdns.org
+nslookup your-domain.duckdns.org
 ```
 
-Natijada serverning Public IP'si chiqishi kerak.
+The result should show the server's Public IP.
 
-> Server Stop/Start bo'lsa va IP o'zgarsa, DuckDNS'dagi IP'ni qo'lda yangilang.
-> Reserved IP qilsangiz, bu kerak bo'lmaydi.
+> If the server is Stopped/Started and the IP changes, update the IP in DuckDNS manually.
+> If you use a Reserved IP, this will not be needed.
 
 ---
 
-## 5. Docker o'rnatish
+## 5. Install Docker
 
-Serverda (SSH ichida):
+On the server (inside SSH):
 
 ```bash
 curl -fsSL https://get.docker.com | sudo sh
@@ -162,7 +162,7 @@ sudo usermod -aG docker $USER
 exit
 ```
 
-Qayta SSH kiring va tekshiring:
+Reconnect via SSH and verify:
 
 ```bash
 docker --version
@@ -171,85 +171,85 @@ docker compose version
 
 ---
 
-## 6. Loyihani serverga yuklash
+## 6. Upload the project to the server
 
-### 6.1 Sozlamalarni to'ldirish
+### 6.1 Fill in the settings
 
-Kompyuterda `deploy\.env.production` faylini oching va o'zgartiring:
+On your computer, open `deploy\.env.production` and edit it:
 
 ```ini
-DOMAIN=gymismingiz.duckdns.org
-ACME_EMAIL=sizning@email.com
+DOMAIN=your-domain.duckdns.org
+ACME_EMAIL=you@example.com
 ```
 
-- `DOMAIN` — 4-qadamdagi domen, **`https://` yozmasdan**.
-- `SECRET_KEY` allaqachon tasodifiy yaratilgan — o'zgartirmang.
-- Bu faylni hech kimga yubormang.
+- `DOMAIN` — the domain from step 4, **without `https://`**.
+- `SECRET_KEY` is already randomly generated — do not change it.
+- Do not share this file with anyone.
 
-### 6.2 Lokal serverni to'xtatish
+### 6.2 Stop the local server
 
-**Muhim:** yuklashdan oldin lokal ilovani to'xtating (`stop.bat`), shunda SQLite bazasi butun holatda nusxalanadi.
+**Important:** before uploading, stop the local application (`stop.bat`) so that the SQLite database is copied in a consistent state.
 
-### 6.3 Bir buyruq bilan yuklash
+### 6.3 Upload with a single command
 
-PowerShell'da loyiha papkasida:
+In PowerShell, in the project folder:
 
 ```powershell
-cd "C:\Users\ahmed\OneDrive\Ishchi stol\gym\gym-antigravity"
+cd "C:\path\to\gym-antigravity"
 
-# Skript ishlashiga ruxsat (faqat shu PowerShell oynasi uchun)
+# Allow the script to run (for this PowerShell window only)
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 .\deploy\upload.ps1 `
   -ServerIp PUBLIC_IP `
-  -KeyPath "C:\Users\ahmed\Downloads\ssh-key-....key" `
+  -KeyPath "C:\Users\<you>\Downloads\ssh-key-....key" `
   -FirstTime `
   -Deploy
 ```
 
-Skript nima qiladi:
+What the script does:
 
-1. Loyihani arxivlaydi (`node_modules`, `.venv`, eski baza va snapshotlarsiz).
-2. Serverga `/opt/gym` ga yuklaydi.
-3. `.env.production`, mavjud `gym.db` va mijoz rasmlarini joylaydi.
-4. Docker image'larni quradi va ilovani ishga tushiradi.
+1. Archives the project (without `node_modules`, `.venv`, the old database, and snapshots).
+2. Uploads it to `/opt/gym` on the server.
+3. Places `.env.production`, the existing `gym.db`, and client images.
+4. Builds the Docker images and starts the application.
 
-Birinchi build **5–10 daqiqa** oladi.
+The first build takes **5–10 minutes**.
 
-### Agar skript ishlamasa — qo'lda yuklash
+### If the script does not work — manual upload
 
 ```powershell
-# 1) Arxiv
+# 1) Archive
 tar -czf "$env:TEMP\gym-deploy.tar.gz" `
   --exclude=node_modules --exclude=.next --exclude=.venv `
   --exclude=__pycache__ --exclude=snapshots --exclude=data --exclude=backups `
   --exclude=gym.db "--exclude=gym.db-*" --exclude=gym.db.* `
   --exclude=.env --exclude=.env.local --exclude=.env.production .
 
-# 2) Kod
+# 2) Code
 scp -i KEY "$env:TEMP\gym-deploy.tar.gz" ubuntu@PUBLIC_IP:/tmp/
 ssh -i KEY ubuntu@PUBLIC_IP "sudo mkdir -p /opt/gym && sudo tar -xzf /tmp/gym-deploy.tar.gz -C /opt/gym && sudo chown -R ubuntu:ubuntu /opt/gym"
 
-# 3) Sozlamalar
+# 3) Settings
 scp -i KEY deploy\.env.production ubuntu@PUBLIC_IP:/tmp/gym.env.production
 ssh -i KEY ubuntu@PUBLIC_IP "sudo cp /tmp/gym.env.production /opt/gym/deploy/.env.production && sudo chmod 600 /opt/gym/deploy/.env.production && rm /tmp/gym.env.production"
 
-# 4) Baza (lokal backend to'xtatilgan bo'lsin; fayllar mavjud bo'lsa)
+# 4) Database (make sure the local backend is stopped; only if the files exist)
 scp -i KEY backend\gym.db backend\gym.db-wal backend\gym.db-shm ubuntu@PUBLIC_IP:/tmp/
 ssh -i KEY ubuntu@PUBLIC_IP "sudo mkdir -p /opt/gym/data && sudo mv /tmp/gym.db* /opt/gym/data/ && sudo chown -R ubuntu:ubuntu /opt/gym/data"
 
-# 5) Rasmlar va snapshotlar
+# 5) Images and snapshots
 tar -czf "$env:TEMP\gym-static.tar.gz" -C backend static
 scp -i KEY "$env:TEMP\gym-static.tar.gz" ubuntu@PUBLIC_IP:/tmp/
 ssh -i KEY ubuntu@PUBLIC_IP "mkdir -p /opt/gym/data/static && tar -xzf /tmp/gym-static.tar.gz -C /opt/gym/data && mkdir -p /opt/gym/data/static/photos /opt/gym/data/static/snapshots && rm /tmp/gym-static.tar.gz"
 
-# 6) Ishga tushirish
+# 6) Start
 ssh -i KEY ubuntu@PUBLIC_IP "cd /opt/gym && sudo docker compose --env-file deploy/.env.production up -d --build"
 ```
 
-`KEY` — `.key` fayl yo'li, `PUBLIC_IP` — server IP'si.
+`KEY` is the path to the `.key` file, and `PUBLIC_IP` is the server IP.
 
-### 6.4 Birinchi ishga tushishni tekshirish
+### 6.4 Verify the first launch
 
 ```bash
 cd /opt/gym
@@ -257,99 +257,99 @@ sudo docker compose --env-file deploy/.env.production ps
 sudo docker compose --env-file deploy/.env.production logs -f caddy
 ```
 
-Caddy logida sertifikat olingani haqida yozuv chiqadi. `Ctrl+C` bilan logdan chiqing.
+The Caddy log will show that the certificate has been obtained. Press `Ctrl+C` to exit the logs.
 
-Serverning o'zida tekshirish:
+Check on the server itself:
 
 ```bash
-curl -I https://gymismingiz.duckdns.org
-curl -s https://gymismingiz.duckdns.org/health
+curl -I https://your-domain.duckdns.org
+curl -s https://your-domain.duckdns.org/health
 ```
 
-Brauzerda oching:
+Open in a browser:
 
 ```
-https://gymismingiz.duckdns.org
+https://your-domain.duckdns.org
 ```
 
 ---
 
-## 7. Birinchi kirish va xavfsizlik
+## 7. First login and security
 
-1. Birinchi ishga tushirish logini oching: `sudo docker compose --env-file deploy/.env.production logs backend | grep -E "Birinchi admin|PIN"`.
-   U yerda `Birinchi admin yaratildi: username=admin password=...` va
-   `Moliyaviy bo'lim PIN'i yaratildi: ...` qatorlari bo'ladi. Parol va PIN'ni
-   saqlab oling (ular faqat bir marta ko'rsatiladi).
-   Agar `deploy/.env.production` faylida `INITIAL_ADMIN_PASSWORD` /
-   `INITIAL_PROFIT_PIN` bergan bo'lsangiz, o'sha qiymatlarni ishlating.
-2. Saytga `admin` va shu parol bilan kiring.
-3. **Darhol o'zgartiring:**
-   - **Parol**: chap pastdagi (telefonda — menyu pastida) **"Parolni o'zgartirish"** → joriy parol → yangi parol (kamida 8 belgi).
-   - **PIN**: **Moliya** bo'limiga logdagi PIN bilan kiring → yuqoridagi **"PIN"** tugmasi → yangi PIN (kamida 3 belgi).
-4. Tekshiring:
-   - Yangi mijoz qo'shish (ism, telefon, rasm, tarif, obuna).
-   - Rasmni **kamera** orqali olish — HTTPS bo'lgani uchun telefonda ishlashi kerak.
-   - Mijozlar ro'yxatida holat, tarif, tugash sanasi va qolgan kunlar ko'rinishi.
-   - Mijoz kartasini ochib, **Yangi obuna** qo'shish.
+1. Open the first-launch logs: `sudo docker compose --env-file deploy/.env.production logs backend | grep -E "Initial admin|Finance PIN"`.
+   They contain lines such as `Initial admin created: username=admin password=... - ...` and
+   `Finance PIN created: ... - ...`. Save the password and PIN
+   (they are shown only once).
+   If you provided `INITIAL_ADMIN_PASSWORD` /
+   `INITIAL_PROFIT_PIN` in `deploy/.env.production`, use those values.
+2. Sign in to the site as `admin` with that password.
+3. **Change them immediately:**
+   - **Password**: bottom-left (on mobile, at the bottom of the menu) **"Change Password"** → current password → new password (at least 8 characters).
+   - **PIN**: enter the **Finance** section with the PIN from the logs → the **"PIN"** button at the top → new PIN (at least 3 characters).
+4. Verify:
+   - Adding a new client (name, phone, photo, plan, subscription).
+   - Taking a photo via the **camera** — it should work on the phone because the site uses HTTPS.
+   - The clients list showing status, plan, end date, and remaining days.
+   - Opening a client card and adding a **New subscription**.
 
-> Ommaviy manzil bo'lgani uchun logdagi vaqtinchalik parol va PIN bilan qoldirmang — ularni almashtirish eng muhim qadam.
+> Because the address is public, do not leave the temporary password and PIN from the logs in place — changing them is the most important step.
 
-> **Muhim:** serverga o'tgandan keyin ma'lumotlar faqat serverda yuritilsin.
-> Lokal ilovaga yangi mijoz qo'shsangiz, ma'lumotlar ikkiga bo'linadi.
-> Lokal nusxa faqat sinov uchun qolsin.
+> **Important:** after moving to the server, keep data only on the server.
+> If you add new clients to the local application, the data will split in two.
+> Keep the local copy for testing only.
 
 ---
 
-## 8. Har kuni avtomatik zaxira
+## 8. Automatic daily backup
 
-Serverda:
+On the server:
 
 ```bash
 sudo chmod +x /opt/gym/deploy/backup.sh /opt/gym/deploy/deploy.sh
 sudo crontab -e
 ```
 
-Cron fayliga qo'shing:
+Add this line to the crontab file:
 
 ```
 0 2 * * * /opt/gym/deploy/backup.sh >> /var/log/gym-backup.log 2>&1
 ```
 
-Qo'lda sinash:
+Test manually:
 
 ```bash
 sudo /opt/gym/deploy/backup.sh
 ls -lh /opt/gym/backups
 ```
 
-Zaxira 30 kun saqlanadi. `backups/` ichida baza va rasmlar arxivi bo'ladi.
+Backups are kept for 30 days. `backups/` contains the database and an archive of images.
 
-### Tashqi zaxira (tavsiya)
+### External backup (recommended)
 
-Server yo'qolsa (Oracle reclaim yoki boshqa muammo), diskdagi zaxira ham yo'qoladi.
-Shuning uchun **oyda kamida bir marta** zaxirani uy kompyuteriga yuklab oling:
+If the server is lost (Oracle reclaim or another issue), the backups on its disk are lost too.
+Therefore, **at least once a month**, download the backups to your home computer:
 
 ```powershell
-scp -i KEY -r ubuntu@PUBLIC_IP:/opt/gym/backups "C:\Users\ahmed\Downloads\gym-backups"
+scp -i KEY -r ubuntu@PUBLIC_IP:/opt/gym/backups "C:\Users\<you>\Downloads\gym-backups"
 ```
 
-Hajmi kichik (bir necha MB). Bu eng oddiy va ishonchli usul.
+The size is small (a few MB). This is the simplest and most reliable method.
 
-Keyinroq Oracle Object Storage (20 GB bepul)ga avtomatik yuborishni ham sozlash mumkin.
+Later, automatic upload to Oracle Object Storage (20 GB free) can also be configured.
 
-### Zaxiradan tiklash
+### Restore from backup
 
-Baza buzilsa yoki yangi serverga ko'chirish kerak bo'lsa:
+If the database is corrupted or you need to move to a new server:
 
 ```bash
 cd /opt/gym
 sudo docker compose --env-file deploy/.env.production down
 
-# Eng oxirgi zaxirani tanlang
+# Choose the latest backup
 ls -lh backups/
 
-# Joriy ma'lumotni ehtiyot uchun saqlab qo'ying
-sudo mv data data-eski-$(date +%Y%m%d-%H%M%S)
+# Keep the current data aside for safety
+sudo mv data data-old-$(date +%Y%m%d-%H%M%S)
 sudo mkdir -p data/static
 
 sudo cp backups/gym-YYYYMMDD-HHMMSS.db data/gym.db
@@ -358,21 +358,21 @@ sudo tar -xzf backups/static-YYYYMMDD-HHMMSS.tar.gz -C data
 sudo docker compose --env-file deploy/.env.production up -d
 ```
 
-`gym.db` bilan birga `-wal` va `-shm` fayllari bo'lsa, ularni tiklamang — eski WAL yangi bazaga mos kelmasligi mumkin. SQLite ularni o'zi yaratadi.
+If there are `-wal` and `-shm` files alongside `gym.db`, do not restore them — the old WAL may not match the new database. SQLite creates them itself.
 
 ---
 
-## 9. Yangilanish (kod o'zgarganda)
+## 9. Updating (when the code changes)
 
-Kompyuterda:
+On your computer:
 
 ```powershell
 .\deploy\upload.ps1 -ServerIp PUBLIC_IP -KeyPath KEY -Deploy
 ```
 
-Bu kodni yuklaydi va qayta build qiladi. **Baza va rasmlarga tegmaydi** (`-FirstTime` ishlatilmaydi).
+This uploads the code and rebuilds it. It **does not touch the database or images** (`-FirstTime` is not used).
 
-Serverda qo'lda:
+Manually on the server:
 
 ```bash
 cd /opt/gym
@@ -381,68 +381,68 @@ cd /opt/gym
 
 ---
 
-## 10. Oracle "idle reclaim" — bilib qo'ying
+## 10. Oracle "idle reclaim" — be aware
 
-Oracle 7 kun davomida quyidagilarning **hammasi** bo'lsa instansiyani o'chirib yuborishi mumkin:
+Oracle may terminate an instance if, for 7 days, **all** of the following are true:
 
-- CPU (95-percentil) < 20%
-- Tarmoq < 20%
-- Xotira < 20% (faqat A1 ARM uchun)
+- CPU (95th percentile) < 20%
+- Network < 20%
+- Memory < 20% (A1 ARM only)
 
-Ilova kichik bo'lgani uchun CPU va tarmoq past bo'ladi. Xotira esa 4 GB'da odatda 20% atrofida bo'ladi.
+Because the application is small, CPU and network usage stay low. Memory on 4 GB is usually around 20%.
 
-**Nima qilish kerak:**
+**What to do:**
 
-1. Birinchi haftadan keyin Oracle Console → Instance → **Metrics** → **Memory** ni ko'ring.
-2. Agar xotira 20% dan past bo'lsa, `keepalive` xizmatini yoqing:
+1. After the first week, check Oracle Console → Instance → **Metrics** → **Memory**.
+2. If memory is below 20%, enable the `keepalive` service:
 
 ```bash
 cd /opt/gym
 sudo docker compose --env-file deploy/.env.production --profile keepalive up -d
 ```
 
-Bu 512 MB xotirani ushlab turadi va instansiya "idle" hisoblanish ehtimolini kamaytiradi.
+This holds 512 MB of memory and reduces the chance of the instance being considered "idle".
 
-3. Har hafta instansiya holatini tekshiring.
-4. **Tashqi zaxira**ni muntazam oling — bu eng muhim himoya.
+3. Check the instance status weekly.
+4. Take **external backups** regularly — this is the most important protection.
 
-> Agar instansiya baribir reclaim qilinsa: yangi A1 instansiya yaratib, oxirgi zaxirani yuklash kerak bo'ladi.
-> Shu sababli `backups` nusxasini uy kompyuterida saqlang.
+> If the instance is still reclaimed: create a new A1 instance and upload the latest backup.
+> That is why you should keep a copy of `backups` on your home computer.
 
 ---
 
-## 11. Muammolarni hal qilish
+## 11. Troubleshooting
 
-| Muammo | Tekshirish / yechim |
+| Problem | Check / solution |
 |---|---|
-| Sayt ochilmayapti | `sudo docker compose ps` — hamma xizmat `Up`mi? |
-| `502 Bad Gateway` | Backend ko'tarilmagan: `sudo docker compose logs backend` |
-| Sertifikat olinmayapti | `nslookup DOMAIN` IP'ni ko'rsatadimi? 80/443 ochiqmi? `DOMAIN`da `https://` yo'qmi? |
-| Telefon kamerasi ishlamayapti | Manzil `https://` bilan ochilganini tekshiring |
-| Baza xatosi | `sudo docker compose logs backend`; `/opt/gym/data` mavjudligini tekshiring |
-| Disk to'ldi | `df -h`; eski snapshotlarni tozalash |
-| Server qayta ishga tushmadi | `sudo docker compose --env-file deploy/.env.production restart` |
-| IP o'zgardi | Reserved IP qilinganini tekshiring; DuckDNS'da IP'ni yangilang |
+| Site does not open | `sudo docker compose ps` — are all services `Up`? |
+| `502 Bad Gateway` | Backend is not up: `sudo docker compose logs backend` |
+| Certificate is not issued | Does `nslookup DOMAIN` show the IP? Are 80/443 open? Is there no `https://` in `DOMAIN`? |
+| Phone camera does not work | Check that the address is opened with `https://` |
+| Database error | `sudo docker compose logs backend`; verify that `/opt/gym/data` exists |
+| Disk is full | `df -h`; clean up old snapshots |
+| Server did not restart | `sudo docker compose --env-file deploy/.env.production restart` |
+| IP changed | Check that a Reserved IP is configured; update the IP in DuckDNS |
 
-Foydali buyruqlar:
+Useful commands:
 
 ```bash
 cd /opt/gym
 sudo docker compose --env-file deploy/.env.production ps
 sudo docker compose --env-file deploy/.env.production logs -f --tail=100
 sudo docker compose --env-file deploy/.env.production restart
-sudo docker compose --env-file deploy/.env.production down   # data o'chmaydi
+sudo docker compose --env-file deploy/.env.production down   # data is not deleted
 ```
 
-> `down -v` ishlatmang — bu Caddy sertifikatlarini o'chiradi (baza baribir bind mount'da qoladi).
+> Do not use `down -v` — it deletes the Caddy certificates (the database remains on the bind mount anyway).
 
 ---
 
-## 12. Xavfsizlik eslatmalari
+## 12. Security notes
 
-- `deploy/.env.production` — maxfiy fayl. U `SECRET_KEY` va webhook kalitini saqlaydi.
-- Serverda faqat **80** va **443** portlar ochiq. Backend (8000) va frontend (3000) tashqaridan ko'rinmaydi.
-- HTTPS sertifikat Caddy tomonidan avtomatik yangilanadi.
-- Admin parol va PIN almashtirilgach, begona odam kirishi qiyin.
-- Login urinishlari cheklangan (throttle), lekin baribir kuchli parol ishlating.
-- Zaxira fayllarida mijoz ma'lumotlari bor — ularni begona odamga bermang.
+- `deploy/.env.production` is a secret file. It stores `SECRET_KEY` and the webhook key.
+- Only ports **80** and **443** are open on the server. The backend (8000) and frontend (3000) are not exposed externally.
+- The HTTPS certificate is renewed automatically by Caddy.
+- Once the admin password and PIN have been changed, unauthorized access is difficult.
+- Login attempts are rate-limited (throttled), but still use a strong password.
+- Backup files contain client data — do not share them with anyone.

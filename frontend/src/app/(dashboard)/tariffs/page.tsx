@@ -297,8 +297,8 @@ export default function TariffsPage() {
 
   const filtered = tariffs.filter(t => {
     if (filter === 'special') return isSpecial(t);
-    if (isSpecial(t)) return false; // Hide special tariffs from normal views
     if (filter === 'all') return true;
+    if (isSpecial(t)) return false; // Special tariffs have their own view
     if (filter === 'active') return t.is_active;
     return !t.is_active;
   });
@@ -324,12 +324,12 @@ export default function TariffsPage() {
       {/* Summary chips */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {([
-          { label: t('general.all'),        value: active + inactive, icon: Tag,         color: 'text-blue-500',  bg: 'bg-blue-500/10',  f: 'all'      },
-          { label: t('tariff.statusActive'), value: active,           icon: CheckCircle, color: 'text-green-500', bg: 'bg-green-500/10', f: 'active'   },
-          { label: t('tariff.statusInactive'), value: inactive,       icon: Zap,         color: 'text-muted-foreground', bg: 'bg-muted', f: 'inactive' },
-          { label: t('tariff.special'),     value: special,           icon: Infinity,    color: 'text-purple-500', bg: 'bg-purple-500/10', f: 'special' },
-        ] as const).map(s => (
-          <button key={s.f} onClick={() => setFilter(s.f as any)}
+          { label: t('general.all'),        value: tariffs.length, icon: Tag,         color: 'text-blue-500',  bg: 'bg-blue-500/10',  f: 'all'      },
+          { label: t('tariff.statusActive'), value: active,        icon: CheckCircle, color: 'text-green-500', bg: 'bg-green-500/10', f: 'active'   },
+          { label: t('tariff.statusInactive'), value: inactive,    icon: Zap,         color: 'text-muted-foreground', bg: 'bg-muted', f: 'inactive' },
+          { label: t('tariff.special'),     value: special,        icon: Infinity,    color: 'text-purple-500', bg: 'bg-purple-500/10', f: 'special' },
+        ] satisfies { label: string; value: number; icon: React.ElementType; color: string; bg: string; f: 'all' | 'active' | 'inactive' | 'special' }[]).map(s => (
+          <button key={s.f} onClick={() => setFilter(s.f)}
             className={`flex items-center gap-3 p-3 rounded-xl border bg-card transition-all text-left ${filter === s.f ? 'border-primary ring-2 ring-primary/20' : 'border-border hover:border-primary/30'}`}>
             <div className={`w-9 h-9 rounded-lg ${s.bg} flex items-center justify-center shrink-0`}>
               <s.icon size={15} className={s.color} />
@@ -375,7 +375,3 @@ export default function TariffsPage() {
     </div>
   );
 }
-
-/* ══════════════════════════════════════════════
-   TARIFF CARD (Moved here logically to keep replacement clean, but wait, the target content was above the function. Let me adjust)
-══════════════════════════════════════════════ */

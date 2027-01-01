@@ -30,7 +30,7 @@ async def get_dashboard_stats(db: AsyncSession = Depends(get_db), _: str = Depen
     today = today_local()
     today_start, tomorrow_start = local_day_bounds_utc(today)
     seven_days_start, _ = local_day_bounds_utc(today - timedelta(days=6))
-    week_end = today + timedelta(days=7)
+    week_end = today + timedelta(days=6)
 
     # 1. Member stats
     m_res = await db.execute(
@@ -207,6 +207,7 @@ async def get_dashboard_activity(
         select(Member.created_at).where(
             Member.created_at >= window_start,
             Member.created_at < window_end,
+            Member.is_deleted == False,
         )
     )).scalars().all()
     new_member_counts: dict[tuple[int, int], int] = {}

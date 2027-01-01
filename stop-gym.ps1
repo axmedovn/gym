@@ -9,7 +9,7 @@ $pids = @(Get-NetTCPConnection -LocalPort 8000,3000 -State Listen |
     Select-Object -ExpandProperty OwningProcess -Unique)
 
 foreach ($p in $pids) {
-    Write-Host ("  PID {0} -> server to'xtatilmoqda" -f $p)
+    Write-Host ("  PID {0} -> stopping server" -f $p)
     Stop-Tree $p
 }
 
@@ -26,14 +26,14 @@ foreach ($p in $batchPids) {
 }
 
 if (-not $pids -and -not $batchPids) {
-    Write-Host '  Serverlar allaqachon ishlamayapti.'
+    Write-Host '  Servers are already stopped.'
 }
 
 Start-Sleep -Milliseconds 800
 $left = @(Get-NetTCPConnection -LocalPort 8000,3000 -State Listen)
 if ($left.Count -eq 0) {
-    Write-Host "  Portlar bo'sh."
+    Write-Host "  Ports are free."
 } else {
-    Write-Host "  OGOHLANTIRISH: ba'zi portlar hali band:"
+    Write-Host "  WARNING: some ports are still in use:"
     $left | ForEach-Object { Write-Host ("  port {0} PID {1}" -f $_.LocalPort, $_.OwningProcess) }
 }
