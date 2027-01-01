@@ -56,8 +56,8 @@ echo.
 echo =========================================
 echo   TIZIM TAYYOR
 echo   Manzil:    http://localhost:3000
-echo   Login:     admin / __REDACTED__
-echo   Moliya PIN: __REDACTED__
+echo   Login:     admin / parol (.env yoki backend logi)
+echo   Moliya PIN: PIN (.env yoki backend logi)
 echo   API Docs:  http://localhost:8000/docs
 echo =========================================
 timeout /t 4 /nobreak >nul

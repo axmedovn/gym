@@ -68,7 +68,7 @@ if errorlevel 1 (
 echo.
 echo [START] Tez rejim ishga tushirilmoqda: http://localhost:3000
 echo [INFO]  Sahifalar oldindan build qilingan, navigatsiya tez bo'ladi.
-echo [INFO]  Login: admin / __REDACTED__   PIN: __REDACTED__
+echo [INFO]  Login: admin / parol (.env yoki backend logi)   PIN: PIN
 echo.
 call npm run start
 echo.

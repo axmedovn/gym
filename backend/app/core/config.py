@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     REMEMBER_ME_EXPIRE_MINUTES: int = 60 * 24 * 365
     # Comma separated list. Use "*" only if you really know what you are doing.
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:3001"
+    # First-run bootstrap credentials.  Passwords/PINs are never hardcoded:
+    # when empty, strong random values are generated and printed once in the
+    # startup logs.  Set them in the hosting dashboard to choose your own.
+    INITIAL_ADMIN_USERNAME: str = "admin"
+    INITIAL_ADMIN_PASSWORD: str = ""
+    INITIAL_PROFIT_PIN: str = ""
 
     # Hikvision
     HIKVISION_HOST: str = "192.168.1.64"

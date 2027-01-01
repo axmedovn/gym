@@ -276,18 +276,23 @@ https://gymismingiz.duckdns.org
 
 ## 7. Birinchi kirish va xavfsizlik
 
-1. Login: `admin` / `__REDACTED__`
-2. Moliya PIN: `__REDACTED__`
+1. Birinchi ishga tushirish logini oching: `sudo docker compose --env-file deploy/.env.production logs backend | grep -E "Birinchi admin|PIN"`.
+   U yerda `Birinchi admin yaratildi: username=admin password=...` va
+   `Moliyaviy bo'lim PIN'i yaratildi: ...` qatorlari bo'ladi. Parol va PIN'ni
+   saqlab oling (ular faqat bir marta ko'rsatiladi).
+   Agar `deploy/.env.production` faylida `INITIAL_ADMIN_PASSWORD` /
+   `INITIAL_PROFIT_PIN` bergan bo'lsangiz, o'sha qiymatlarni ishlating.
+2. Saytga `admin` va shu parol bilan kiring.
 3. **Darhol o'zgartiring:**
    - **Parol**: chap pastdagi (telefonda — menyu pastida) **"Parolni o'zgartirish"** → joriy parol → yangi parol (kamida 8 belgi).
-   - **PIN**: **Moliya** bo'limiga `__REDACTED__` bilan kiring → yuqoridagi **"PIN"** tugmasi → yangi PIN (kamida 3 belgi).
+   - **PIN**: **Moliya** bo'limiga logdagi PIN bilan kiring → yuqoridagi **"PIN"** tugmasi → yangi PIN (kamida 3 belgi).
 4. Tekshiring:
    - Yangi mijoz qo'shish (ism, telefon, rasm, tarif, obuna).
    - Rasmni **kamera** orqali olish — HTTPS bo'lgani uchun telefonda ishlashi kerak.
    - Mijozlar ro'yxatida holat, tarif, tugash sanasi va qolgan kunlar ko'rinishi.
    - Mijoz kartasini ochib, **Yangi obuna** qo'shish.
 
-> Ommaviy manzil bo'lgani uchun `__REDACTED__` va `__REDACTED__` bilan qoldirmang — bu eng muhim qadam.
+> Ommaviy manzil bo'lgani uchun logdagi vaqtinchalik parol va PIN bilan qoldirmang — ularni almashtirish eng muhim qadam.
 
 > **Muhim:** serverga o'tgandan keyin ma'lumotlar faqat serverda yuritilsin.
 > Lokal ilovaga yangi mijoz qo'shsangiz, ma'lumotlar ikkiga bo'linadi.

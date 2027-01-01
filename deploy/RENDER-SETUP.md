@@ -54,6 +54,11 @@ Bu qatorni vaqtincha saqlab turing — 3 va 4-qadamda kerak.
 
 `SECRET_KEY` Render tomonidan avtomatik generatsiya qilinadi.
 
+Ixtiyoriy: **Environment** bo'limida `INITIAL_ADMIN_PASSWORD` (kamida 8 belgi)
+va `INITIAL_PROFIT_PIN` (3–8 raqam) qo'yishingiz mumkin. Bo'sh qoldirsangiz,
+ilova kuchli tasodifiy qiymatlarni yaratib, ularni birinchi ishga tushish
+logida bir marta ko'rsatadi.
+
 ---
 
 ## 4. Mavjud ma'lumotlarni ko'chirish
@@ -78,7 +83,7 @@ Skript:
 - `static/photos` dagi rasmlarni bazaga joylaydi,
 - buzilgan bog'lanishli eski qatorlarni (masalan, `mem1` orphan obuna) o'tkazib yuboradi va nomini chiqaradi.
 
-Agar sayt allaqachon bir marta ochilgan bo'lsa, bazada standart `admin` va PIN yozuvi bo'ladi — skript ularni o'zi almashtiradi. Agar siz saytda yangi mijoz qo'shib ulgurgan bo'lsangiz, skript xavfsizlik uchun to'xtaydi. O'sha holatda `FORCE=1` faqat manzil bazasini **butunlay tozalab**, SQLite nusxasini yozishini unutmang.
+Agar sayt allaqachon bir marta ochilgan bo'lsa, bazada faqat birinchi ishga tushirishda yaratilgan admin va PIN yozuvi bo'ladi — skript ularni o'zi almashtiradi. Agar siz saytda yangi mijoz qo'shib ulgurgan bo'lsangiz, skript xavfsizlik uchun to'xtaydi. O'sha holatda `FORCE=1` faqat manzil bazasini **butunlay tozalab**, SQLite nusxasini yozishini unutmang.
 
 Ma'lumot ko'chirilgach saytni yangilang — mijozlar va rasmlar joyida bo'lishi kerak.
 
@@ -86,11 +91,18 @@ Ma'lumot ko'chirilgach saytni yangilang — mijozlar va rasmlar joyida bo'lishi 
 
 ## 5. Birinchi kirish va xavfsizlik
 
-1. `admin` / `__REDACTED__` bilan kiring.
-2. Chap pastdagi **kalit** belgisi orqali parolni almashtiring.
-3. Moliyaviy PIN hozircha `__REDACTED__` — uni ham almashtiring.
+1. **Render → Logs** bo'limida birinchi ishga tushish yozuvlarini oching. U yerda
+   `Birinchi admin yaratildi: username=... password=...` va
+   `Moliyaviy bo'lim PIN'i yaratildi: ...` qatorlari bo'ladi — parol va PIN'ni
+   hoziroq saqlab oling (ular faqat bir marta ko'rsatiladi).
+   Agar Render Environment'da `INITIAL_ADMIN_PASSWORD` / `INITIAL_PROFIT_PIN`
+   bergan bo'lsangiz, logdagi o'rniga o'sha qiymatlarni ishlating.
+2. Saytga `admin` va shu parol bilan kiring.
+3. Chap pastdagi **kalit** belgisi orqali parolni, Moliya bo'limidagi **PIN**
+   tugmasi orqali PIN'ni almashtiring.
 
-> Ommaviy URL paydo bo'lgach, standart parolni qoldirmang: URL'ni bilgan har kim `__REDACTED__` bilan kira oladi.
+> Ommaviy URL bo'lsa ham logdagi vaqtinchalik parol/PIN'ni hech kimga bermang
+> va birinchi kirishdan keyin ularni almashtiring.
 
 ---
 

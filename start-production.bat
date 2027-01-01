@@ -86,7 +86,7 @@ echo   Tizim ishga tushirildi!
 echo   Boshqaruv paneli: http://localhost:3000
 echo   API hujjatlari:  http://localhost:8000/docs
 echo   Jonli monitor:   http://localhost:3000/live
-echo   Kirish: admin / __REDACTED__  (Moliya PIN: __REDACTED__)
+echo   Kirish: admin / parol (.env yoki backend logi)  (Moliya PIN: PIN)
 echo.
 echo   Birinchi kirishdan keyin parolni va PIN ni o'zgartiring!
 echo =======================================================

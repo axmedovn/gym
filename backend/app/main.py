@@ -11,6 +11,7 @@ from app.models.member_photo import MemberPhoto
 import os
 import asyncio
 import logging
+import secrets
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -22,6 +23,21 @@ INSECURE_SECRET_KEYS = {
 
 
 def _validate_settings() -> None:
+    admin_password = settings.INITIAL_ADMIN_PASSWORD
+    if admin_password:
+        if len(admin_password) < 8:
+            raise RuntimeError(
+                "INITIAL_ADMIN_PASSWORD kamida 8 belgidan iborat bo'lishi kerak."
+            )
+        if len(admin_password.encode("utf-8")) > 72:
+            raise RuntimeError(
+                "INITIAL_ADMIN_PASSWORD 72 baytdan oshmasligi kerak."
+            )
+    profit_pin = (settings.INITIAL_PROFIT_PIN or "").strip()
+    if profit_pin and (not profit_pin.isdigit() or not (3 <= len(profit_pin) <= 8)):
+        raise RuntimeError(
+            "INITIAL_PROFIT_PIN 3-8 ta raqamdan iborat bo'lishi kerak."
+        )
     if settings.is_production:
         if settings.SECRET_KEY in INSECURE_SECRET_KEYS or len(settings.SECRET_KEY) < 32:
             raise RuntimeError(
@@ -84,39 +100,76 @@ async def lifespan(app: FastAPI):
 
 
 async def _seed_admin():
-    """Create default admin if none exists."""
+    """Create the first OWNER admin if none exists.
+
+    The password comes from INITIAL_ADMIN_PASSWORD, or is generated randomly
+    and logged once when that variable is not set.  No default password is
+    stored in the codebase.
+    """
     from app.core.database import AsyncSessionLocal
     from sqlalchemy import select
     from app.models.admin import Admin, AdminRole
     import uuid
     async with AsyncSessionLocal() as db:
         result = await db.execute(select(Admin).limit(1))
-        if not result.scalar_one_or_none():
-            admin = Admin(
-                id=str(uuid.uuid4()),
-                username="admin",
-                password_hash=hash_password("__REDACTED__"),
-                full_name="System Owner",
-                role=AdminRole.OWNER,
-                is_active=True,
-            )
-            db.add(admin)
-            await db.commit()
+        if result.scalar_one_or_none():
+            return
+        username = (settings.INITIAL_ADMIN_USERNAME or "admin").strip() or "admin"
+        password = settings.INITIAL_ADMIN_PASSWORD
+        generated = not password
+        if generated:
+            password = secrets.token_urlsafe(16)
+        admin = Admin(
+            id=str(uuid.uuid4()),
+            username=username,
+            password_hash=hash_password(password),
+            full_name="System Owner",
+            role=AdminRole.OWNER,
+            is_active=True,
+        )
+        db.add(admin)
+        await db.commit()
+        if generated:
             logger.warning(
-                "Default admin created: admin / __REDACTED__ — birinchi kirishdan keyin parolni o'zgartiring!"
+                "Birinchi admin yaratildi: username=%s password=%s — "
+                "bu parol faqat bir marta ko'rsatiladi. Saqlab oling va "
+                "birinchi kirishdan keyin almashtiring!",
+                username,
+                password,
+            )
+        else:
+            logger.warning(
+                "Birinchi admin yaratildi: username=%s (parol INITIAL_ADMIN_PASSWORD orqali berildi).",
+                username,
             )
 
 
 async def _seed_profit_pin():
-    """Insert default profit PIN if not set yet."""
+    """Create the initial finance PIN if not set yet.
+
+    Uses INITIAL_PROFIT_PIN when provided; otherwise generates a 6-digit PIN
+    and logs it once.  No default PIN is stored in the codebase.
+    """
     from app.core.database import AsyncSessionLocal
     from app.models.setting import AppSetting
     async with AsyncSessionLocal() as db:
         existing = await db.get(AppSetting, "profit_pin_hash")
-        if not existing:
-            db.add(AppSetting(key="profit_pin_hash", value=hash_password("__REDACTED__")))
-            await db.commit()
-            logger.warning("Default profit PIN set to: __REDACTED__ — keyin o'zgartirish tavsiya etiladi.")
+        if existing:
+            return
+        pin = (settings.INITIAL_PROFIT_PIN or "").strip()
+        generated = not pin
+        if generated:
+            pin = str(secrets.randbelow(900000) + 100000)
+        db.add(AppSetting(key="profit_pin_hash", value=hash_password(pin)))
+        await db.commit()
+        if generated:
+            logger.warning(
+                "Moliyaviy bo'lim PIN'i yaratildi: %s — bu PIN faqat bir marta "
+                "ko'rsatiladi. Saqlab oling va keyin almashtiring!",
+                pin,
+            )
+        else:
+            logger.warning("Moliyaviy bo'lim PIN'i INITIAL_PROFIT_PIN orqali o'rnatildi.")
 
 
 app = FastAPI(

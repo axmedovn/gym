@@ -2,8 +2,7 @@
 
 What it does
 ------------
-* Keeps existing members (for example existing member) and repairs their expired
-  subscription flags; existing member gets a normal December renewal.
+* Keeps existing members and repairs their expired subscription flags.
 * Adds enough realistic Uzbek members to bring the total to 113 (more than
   100), each with unique ``+998`` phone numbers and non-overlapping
   subscriptions spread from October 1 to yesterday (Tashkent time).
@@ -42,7 +41,6 @@ from scripts.backup_database import collect_backup, load_database_env, write_bac
 SEED = 20261001
 HISTORY_START = date(2026, 10, 1)
 TARGET_TOTAL_MEMBERS = 113
-LEGACY_PHONE = "+998000000000"
 
 PHONE_RE = re.compile(r"^\+998\d{9}$")
 
@@ -572,7 +570,7 @@ async def main() -> int:
         new_freezes: list[Freeze] = []
         subs_by_member_new: dict[str, list[Subscription]] = defaultdict(list)
 
-        # ── 1. Normalize existing members, renew existing member if expired ────────
+        # ── 1. Normalize existing members ───────────────────────────────────
         for member in existing_members:
             member_subs = sorted(
                 [s for s in member.subscriptions if not s.is_deleted],
@@ -583,47 +581,6 @@ async def main() -> int:
                 if s.end_date < today or exhausted:
                     s.is_active = False
 
-            renewal_created_at = None
-            if member.phone == LEGACY_PHONE:
-                latest_end = max((s.end_date for s in member_subs), default=None)
-                if latest_end is None or latest_end < today:
-                    start = (
-                        latest_end + timedelta(days=1)
-                        if latest_end is not None
-                        else today
-                    )
-                    duration = max(1, int(oylik.duration_days or 30))
-                    end = start + timedelta(days=duration - 1)
-                    if end >= today:
-                        renewal_created_at = _local_to_utc(start, 18, 5, 12)
-                        price = Decimal(str(oylik.price))
-                        renewal = Subscription(
-                            id=str(uuid.uuid4()),
-                            member_id=member.id,
-                            tariff_id=oylik.id,
-                            start_date=start,
-                            end_date=end,
-                            remaining_visits=None,
-                            is_active=True,
-                            discount_percent=Decimal("0.00"),
-                            paid_amount=_price_including_discount(oylik, 0),
-                            payment_method="CASH",
-                            created_at=renewal_created_at,
-                            created_by_admin_id=admin_id,
-                            is_deleted=False,
-                        )
-                        db.add(renewal)
-                        member_subs.append(renewal)
-                        new_subs.append(renewal)
-                        subs_by_member_new[member.id].append(renewal)
-                        new_logs.append(_make_log(
-                            timestamp=renewal_created_at,
-                            event_type=EventType.SUBSCRIPTION_CREATED.value,
-                            member_id=member.id,
-                            admin_id=admin_id,
-                            note=f"Yangi obuna: {oylik.name}",
-                        ))
-                        # renewal was not in original member.subscriptions list
             # Recompute status from the updated list.
             sub_ids = {s.id for s in member_subs if s.id}
             has_current_freeze = any(
@@ -645,8 +602,6 @@ async def main() -> int:
                 )
                 if member.status != new_status:
                     member.status = new_status
-                if renewal_created_at is not None:
-                    member.updated_at = renewal_created_at
 
         new_count = TARGET_TOTAL_MEMBERS - len(existing_members)
         if new_count < 0:

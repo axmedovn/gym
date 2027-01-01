@@ -226,7 +226,7 @@ async def main() -> int:
         existing = {name: await _count(dst, dst_meta.tables[name]) for name in TABLES}
         non_empty = {name: count for name, count in existing.items() if count}
 
-        # A fresh deployment seeds exactly one admin and the default profit PIN
+        # A fresh deployment seeds exactly one admin and the initial profit PIN
         # at startup.  Those two rows must not force FORCE=1 (which would wipe
         # real data if the site has already been used).
         seed_only = (
@@ -235,7 +235,7 @@ async def main() -> int:
             and non_empty.get("app_settings", 0) <= 1
         )
         if non_empty and seed_only:
-            print("Manzil bazasida faqat standart admin/PIN bor — ular manba bilan almashtiriladi.")
+            print("Manzil bazasida faqat boshlang'ich admin/PIN bor — ular manba bilan almashtiriladi.")
             for name in ("app_settings", "admins"):
                 await dst.execute(dst_meta.tables[name].delete())
             non_empty = {}

@@ -83,8 +83,8 @@ exit /b 1
 echo.
 echo [START] FastAPI serveri ishga tushirilmoqda: http://localhost:8000
 echo [INFO]  API Docs:   http://localhost:8000/docs
-echo [INFO]  Kirish:     admin / __REDACTED__
-echo [INFO]  Moliya PIN: __REDACTED__
+echo [INFO]  Kirish:     admin / parol (.env yoki backend logi)
+echo [INFO]  Moliya PIN: PIN (.env yoki backend logi)
 echo.
 set PYTHONPATH=.
 "%VENV%\Scripts\python.exe" -m uvicorn app.main:app --host 0.0.0.0 --port 8000

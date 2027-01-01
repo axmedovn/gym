@@ -3,8 +3,7 @@
 Portraits are downloaded from the public Random User Generator portrait set
 (https://randomuser.me), optimized with the same Pillow pipeline used by the
 member photo upload endpoint and stored in the ``member_photos`` table so they
-survive free-hosting redeploys.  Existing photos (for example an existing member's real
-upload) are left untouched.
+survive free-hosting redeploys.  Existing photos are left untouched.
 
 Dry-run by default; ``--apply`` takes a full JSON backup first and commits only
 after validation::

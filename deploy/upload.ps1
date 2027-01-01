@@ -173,5 +173,5 @@ $domainMatch = [regex]::Match($envText, "(?m)^DOMAIN=(.+)$")
 if ($domainMatch.Success) {
     Write-Host ""
     Info "Sayt manzili: https://$($domainMatch.Groups[1].Value.Trim())"
-    Write-Host "Birinchi kirish: admin / __REDACTED__, PIN __REDACTED__. Darhol o'zgartiring!" -ForegroundColor Yellow
+    Write-Host "Birinchi kirish: admin / backend logida ko'rsatilgan parol (yoki INITIAL_ADMIN_PASSWORD), PIN esa logda (yoki INITIAL_PROFIT_PIN). Darhol o'zgartiring!" -ForegroundColor Yellow
 }

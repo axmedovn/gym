@@ -85,8 +85,8 @@ Telefon va server bitta Wi-Fi/LAN tarmog'ida bo'lishi kerak. API so'rovlari Next
 
 1. Kompyuterning LAN IP manzilini aniqlang: `ipconfig` → **IPv4 Address**.
 2. Telefon brauzerida oching: `http://<LAN-IP>:3000` (masalan `http://192.168.100.177:3000`).
-3. `admin` / `__REDACTED__` bilan kiring.
-4. Chrome menyusidan **“Bosh ekranga qo'shish”** qilib, ilova kabi ishlatish mumkin.
+3. Login sahifasida `admin` va birinchi ishga tushirishda ko'rsatilgan parolni kiriting (quyida *Boshlang'ich kirish*).
+4. Chrome menyusidan **"Bosh ekranga qo'shish"** qilib, ilova kabi ishlatish mumkin.
 5. Windows Firewall'da `3000`-portga ruxsat bering. Buyruqni **Administrator** sifatida ochilgan cmd'da bajaring:
 
    ```bat
@@ -107,12 +107,21 @@ Telefonda mijoz qo'shish, mijozlar ro'yxati, obuna holati, tugash sanasi va qolg
 
 ### Boshlang'ich kirish
 
-| Nima | Qiymat |
-|------|--------|
-| Admin login | `admin` / `__REDACTED__` |
-| Moliyaviy bo'lim PIN | `__REDACTED__` |
+Repoda tayyor (standart) parol yoki PIN yo'q. Ular birinchi ishga tushirishda
+xavfsiz tarzda yaratiladi:
 
-> **Muhim:** birinchi kirishdan keyin parolni (sidebar → *Parolni o'zgartirish*) va moliyaviy PIN'ni almashtiring. Bu qiymatlar faqat boshlang'ich sozlash uchun.
+- Agar `INITIAL_ADMIN_PASSWORD` va `INITIAL_PROFIT_PIN` muhit o'zgaruvchilari
+  berilgan bo'lsa, aynan o'shalar ishlatiladi.
+- Aks holda ilova kuchli tasodifiy parol va 6 xonali PIN yaratib, ularni
+  **faqat bir marta** ishga tushish logida ko'rsatadi: Render'da **Logs**
+  bo'limi, lokalda backend terminali.
+- Admin logini standart bo'yicha `admin` (`INITIAL_ADMIN_USERNAME` bilan
+  o'zgartirish mumkin).
+
+> **Muhim:** birinchi kirishdan keyin logda ko'rsatilgan parolni sidebar ->
+> *Parolni o'zgartirish* orqali, PIN'ni esa Moliya bo'limidagi **PIN**
+> tugmasi orqali almashtiring. Logdagi vaqtinchalik qiymatlarni hech kimga
+> bermang.
 
 ---
 
@@ -191,6 +200,11 @@ ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=480
 CORS_ORIGINS=http://localhost:3000,http://localhost:3001
 
+# Birinchi kirish (bo'sh qoldirilsa, tasodifiy qiymatlar logda chiqadi)
+INITIAL_ADMIN_USERNAME=admin
+INITIAL_ADMIN_PASSWORD=
+INITIAL_PROFIT_PIN=
+
 # Hikvision
 HIKVISION_HOST=192.168.1.64
 HIKVISION_PORT=80
@@ -259,8 +273,11 @@ Barcha biznes endpoint'lari JWT talab qiladi:
 ```bash
 curl -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
-  -d "{\"username\":\"admin\",\"password\":\"__REDACTED__\"}"
+  -d '{"username":"admin","password":"<ADMIN_PAROL>"}'
 ```
+
+`<ADMIN_PAROL>` o'rniga birinchi ishga tushirishda logda ko'rsatilgan yoki
+`INITIAL_ADMIN_PASSWORD`da berilgan parolni qo'ying.
 
 Javobdagi `access_token` ni har bir so'rovda yuboring:
 
@@ -401,10 +418,11 @@ Webhook ochiq qoladi (token talab qilmaydi), chunki turniket JWT yubora olmaydi.
 `HIKVISION_MOCK_MODE=True` bo'lsa, real terminal kerak emas. Mock endpoint autentifikatsiya talab qiladi:
 
 ```bash
-# 1) Token olish
+# 1) Token olish (ADMIN_PAROL o'rniga o'z parolingizni qo'ying)
+ADMIN_PAROL='<ADMIN_PAROL>'
 TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"__REDACTED__"}' \
+  -d "{\"username\":\"admin\",\"password\":\"$ADMIN_PAROL\"}" \
   | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
 
 # 2) Face event
@@ -419,10 +437,11 @@ curl -X POST "http://localhost:8000/api/v1/hardware/mock-event?event_type=manual
 PowerShell:
 
 ```powershell
+$adminPassword = '<ADMIN_PAROL>'
 $login = Invoke-RestMethod -Method Post `
   -Uri "http://localhost:8000/api/v1/auth/login" `
   -ContentType "application/json" `
-  -Body '{"username":"admin","password":"__REDACTED__"}'
+  -Body (@{ username = "admin"; password = $adminPassword } | ConvertTo-Json)
 
 Invoke-RestMethod -Method Post `
   -Uri "http://localhost:8000/api/v1/hardware/mock-event?event_type=face_verified&employee_no=1001&direction=IN" `
@@ -552,7 +571,7 @@ Bir nechta worker kerak bo'lsa, avval quyidagilarni alohida xizmatlarga ajratish
 - [ ] Aniq `CORS_ORIGINS` (frontend domeni)
 - [ ] `HIKVISION_WEBHOOK_SECRET` o'rnatilgan
 - [ ] `HIKVISION_MOCK_MODE=False`
-- [ ] Admin paroli va profit PIN almashtirilgan
+- [ ] Birinchi kirishdan keyin admin paroli va moliyaviy PIN almashtirilgan (standart qiymatlar yo'q)
 - [ ] Frontend API/WS manzillari to'g'ri (Docker + Caddy'da same-origin avtomatik ishlaydi)
 - [ ] HTTPS va WebSocket upgrade uchun reverse proxy (Nginx/Caddy)
 - [ ] `backend/gym.db` va `backend/static/` uchun muntazam backup
